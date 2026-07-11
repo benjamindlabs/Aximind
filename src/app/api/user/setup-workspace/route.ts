@@ -94,11 +94,13 @@ export async function GET(request: NextRequest) {
     let newWorkspace;
     try {
       const slug = `workspace-${user.id.slice(0, 8)}`.toLowerCase()
+      const fullName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'My'
+      const workspaceName = `${fullName}'s Workspace`
 
       const { data, error: createError } = await supabaseAdmin
         .from('workspaces')
         .insert({
-          name: 'My Workspace',
+          name: workspaceName,
           slug: slug,
           owner_id: user.id
         })

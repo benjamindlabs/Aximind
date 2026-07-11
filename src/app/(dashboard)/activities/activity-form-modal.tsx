@@ -95,7 +95,7 @@ export function ActivityFormModal({ onSuccess, onClose }: ActivityFormModalProps
           { data: dealsData }
         ] = await Promise.all([
           supabase.from('contacts').select('id, first_name, last_name').order('first_name', { ascending: true }),
-          supabase.from('leads').select('id, first_name, last_name').order('first_name', { ascending: true }),
+          supabase.from('leads').select('id, title').order('title', { ascending: true }),
           supabase.from('deals').select('id, title').order('title', { ascending: true })
         ])
 
@@ -109,7 +109,7 @@ export function ActivityFormModal({ onSuccess, onClose }: ActivityFormModalProps
         if (leadsData) {
           setLeads(leadsData.map(l => ({
             id: l.id,
-            name: `${l.first_name} ${l.last_name || ''}`.trim()
+            name: l.title
           })))
         }
 
@@ -171,10 +171,18 @@ export function ActivityFormModal({ onSuccess, onClose }: ActivityFormModalProps
         occurredAtStr = d.toISOString()
       }
 
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        setError('User not authenticated.')
+        setLoading(false)
+        return
+      }
+
       let workspaceId: string | null = null
       const { data: membership } = await supabase
         .from('workspace_members')
         .select('workspace_id')
+        .eq('user_id', user.id)
         .limit(1)
         .single()
 

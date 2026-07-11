@@ -1,18 +1,22 @@
 'use client'
 
 import * as React from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AlertCircle, Sparkles } from 'lucide-react'
+import { GoogleSignIn } from '@/components/auth/google-sign-in'
 
 export default function LoginPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [email, setEmail] = React.useState('')
   const [password, setPassword] = React.useState('')
-  const [error, setError] = React.useState<string | null>(null)
+  const [error, setError] = React.useState<string | null>(
+    searchParams.get('error') ?? null
+  )
   const [loading, setLoading] = React.useState(false)
 
   const handleSignIn = async (e: React.FormEvent) => {
@@ -122,6 +126,19 @@ export default function LoginPage() {
             </Button>
           </form>
 
+          {/* OR divider */}
+          <div className="relative my-6">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-zinc-700/60" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-zinc-900 px-3 text-zinc-500 tracking-widest">or</span>
+            </div>
+          </div>
+
+          {/* Google Sign-In */}
+          <GoogleSignIn onError={setError} />
+
           <div className="mt-6 text-center">
             <p className="text-sm text-zinc-450">
               Don't have an account?{' '}
@@ -138,3 +155,4 @@ export default function LoginPage() {
     </div>
   )
 }
+

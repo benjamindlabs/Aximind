@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { createClient } from '@/lib/supabase/client'
 import type { Task, TaskFormData, TaskStatus, TaskPriority } from './types'
 import { STATUS_OPTIONS, PRIORITY_OPTIONS, EMPTY_FORM_DATA } from './types'
+import { triggerAutomationAction } from '@/lib/automation/actions'
 import { cn } from './utils'
 
 interface TaskFormModalProps {
@@ -115,7 +116,7 @@ export function TaskFormModal({ mode, task, onSuccess, onClose }: TaskFormModalP
           { data: dealsData }
         ] = await Promise.all([
           supabase.from('contacts').select('id, first_name, last_name').order('first_name', { ascending: true }),
-          supabase.from('leads').select('id, first_name, last_name').order('first_name', { ascending: true }),
+          supabase.from('leads').select('id, title').order('title', { ascending: true }),
           supabase.from('deals').select('id, title').order('title', { ascending: true })
         ])
 
@@ -129,7 +130,7 @@ export function TaskFormModal({ mode, task, onSuccess, onClose }: TaskFormModalP
         if (leadsData) {
           setLeads(leadsData.map(l => ({
             id: l.id,
-            name: `${l.first_name} ${l.last_name || ''}`.trim()
+            name: l.title
           })))
         }
 
@@ -193,10 +194,18 @@ export function TaskFormModal({ mode, task, onSuccess, onClose }: TaskFormModalP
       }
 
       if (mode === 'add') {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) {
+          setError('User not authenticated.')
+          setLoading(false)
+          return
+        }
+
         let workspaceId: string | null = null
         const { data: membership } = await supabase
           .from('workspace_members')
           .select('workspace_id')
+          .eq('user_id', user.id)
           .limit(1)
           .single()
 
@@ -225,11 +234,20 @@ export function TaskFormModal({ mode, task, onSuccess, onClose }: TaskFormModalP
            insertData.completed_at = new Date().toISOString()
         }
 
-        const { error: insertError } = await supabase
+        const { data: insertedTask, error: insertError } = await supabase
           .from('tasks')
           .insert(insertData as any)
+          .select()
+          .single()
 
         if (insertError) throw insertError
+        
+        if (insertedTask.status === 'completed') {
+          await triggerAutomationAction('task_completed', {
+            task_id: insertedTask.id,
+            task_title: insertedTask.title
+          })
+        }
       } else {
         const updateData: Record<string, unknown> = {
           title: formData.title.trim(),
@@ -255,6 +273,13 @@ export function TaskFormModal({ mode, task, onSuccess, onClose }: TaskFormModalP
           .eq('id', task!.id)
 
         if (updateError) throw updateError
+        
+        if (formData.status === 'completed' && task?.status !== 'completed') {
+          await triggerAutomationAction('task_completed', {
+            task_id: task!.id,
+            task_title: formData.title.trim()
+          })
+        }
       }
 
       onSuccess()

@@ -368,28 +368,39 @@ export default function AutomationsPage() {
   }
 
   return (
-    <div className="space-y-8 min-h-screen pb-12 bg-zinc-950 text-zinc-100">
+    <div className="max-w-[1400px] mx-auto space-y-5 pb-10 ax-fade-up text-zinc-100">
       {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div className="space-y-1">
-          <h1 className="text-3xl font-extrabold tracking-tight text-white flex items-center gap-2">
-            Automations
-            <span className="text-xs bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded-full font-medium">
-              Engine Ready
-            </span>
-          </h1>
-          <p className="text-sm text-zinc-400">
-            Define triggers and execute actions automatically across your workspace.
-          </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div
+            className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0"
+            style={{ background: 'rgba(99,102,241,0.14)', border: '1px solid rgba(99,102,241,0.22)' }}
+          >
+            <Settings className="h-5 w-5" style={{ color: '#818cf8' }} />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
+              Automations
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: 'rgba(99,102,241,0.14)', color: '#818cf8', border: '1px solid rgba(99,102,241,0.2)' }}>
+                Engine Ready
+              </span>
+            </h1>
+            <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.42)' }}>
+              Define triggers and execute actions automatically across your workspace.
+            </p>
+          </div>
         </div>
-        <Button onClick={() => openFormModal()} className="shadow-lg shadow-indigo-600/30">
-          <Plus className="h-4 w-4 mr-2" />
+        <button
+          onClick={() => openFormModal()}
+          className="ax-btn-primary px-4 py-2.5 text-sm flex items-center gap-2 cursor-pointer"
+        >
+          <Plus className="h-4 w-4" />
           New Automation
-        </Button>
+        </button>
       </div>
 
       {/* Suggested Templates Banner */}
-      <div className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-6 relative overflow-hidden backdrop-blur-md">
+      <div className="p-6 relative overflow-hidden backdrop-blur-md ax-card">
         <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 h-44 w-44 rounded-full bg-indigo-500/5 blur-3xl" />
         <div className="flex items-center gap-2 mb-4">
           <Sparkles className="h-5 w-5 text-indigo-400" />
@@ -399,7 +410,10 @@ export default function AutomationsPage() {
           {SUGGESTED_TEMPLATES.map((tmpl, idx) => (
             <div
               key={idx}
-              className="bg-zinc-900 border border-zinc-850 hover:border-zinc-800 rounded-xl p-4.5 flex flex-col justify-between transition-all duration-200"
+              className="rounded-xl p-4.5 flex flex-col justify-between transition-all duration-200"
+              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
+              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.06)' }}
+              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.03)' }}
             >
               <div>
                 <h3 className="text-sm font-semibold text-zinc-200">{tmpl.name}</h3>
@@ -407,7 +421,8 @@ export default function AutomationsPage() {
               </div>
               <button
                 onClick={() => addQuickTemplate(tmpl)}
-                className="mt-4 flex items-center justify-center gap-1.5 w-full text-xs font-semibold py-2 px-3 rounded-lg border border-zinc-800 bg-zinc-950 hover:bg-zinc-900 hover:text-indigo-400 transition-all cursor-pointer text-zinc-400"
+                className="mt-4 flex items-center justify-center gap-1.5 w-full text-xs font-semibold py-2 px-3 rounded-lg transition-all cursor-pointer"
+                style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.55)' }}
               >
                 <Plus className="h-3 w-3" />
                 Quick Add
@@ -456,10 +471,8 @@ export default function AutomationsPage() {
             {automations.map((automation) => (
               <div
                 key={automation.id}
-                className={cn(
-                  'border rounded-xl p-5 bg-zinc-900 flex flex-col justify-between gap-5 transition-all duration-200',
-                  automation.is_active ? 'border-zinc-800' : 'border-zinc-900 opacity-65'
-                )}
+                className="rounded-2xl p-5 flex flex-col justify-between gap-5 transition-all duration-200 ax-card ax-card-lift"
+                style={{ opacity: automation.is_active ? 1 : 0.65 }}
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-4">
@@ -477,7 +490,7 @@ export default function AutomationsPage() {
                       {automation.is_active ? (
                         <ToggleRight className="h-7 w-7 text-indigo-500" />
                       ) : (
-                        <ToggleLeft className="h-7 w-7 text-zinc-600" />
+                        <ToggleLeft className="h-7 w-7 text-zinc-650" />
                       )}
                     </button>
                   </div>
@@ -491,20 +504,20 @@ export default function AutomationsPage() {
                   <div className="pt-2 flex flex-col gap-1.5">
                     <div className="flex items-center gap-2 text-xs">
                       <span className="text-zinc-500">Trigger:</span>
-                      <span className="font-medium text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded">
+                      <span className="font-medium text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-0.5 rounded-lg">
                         {TRIGGER_LABELS[automation.trigger_type] || automation.trigger_type}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-xs">
                       <span className="text-zinc-500">Action:</span>
-                      <span className="font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
+                      <span className="font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg">
                         {ACTION_LABELS[automation.action_type] || automation.action_type}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-zinc-850 pt-3">
+                <div className="flex items-center justify-between pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                   <button
                     onClick={() => openLogsModal(automation)}
                     className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
@@ -516,13 +529,16 @@ export default function AutomationsPage() {
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => openFormModal(automation)}
-                      className="h-8 px-3 rounded-lg text-xs font-semibold border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                      className="h-8 px-3 rounded-lg text-xs font-semibold hover:text-white transition-all cursor-pointer"
+                      style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.6)' }}
+                      onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.08)' }}
+                      onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.04)' }}
                     >
                       Edit
                     </button>
                     <button
                       onClick={() => deleteAutomation(automation.id)}
-                      className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                      className="h-8 w-8 rounded-lg flex items-center justify-center transition-all cursor-pointer text-zinc-400 hover:text-red-400 hover:bg-red-500/10"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

@@ -118,12 +118,20 @@ export function CompanyFormModal({ mode, company, onSuccess, onClose }: CompanyF
       }
 
       if (mode === 'add') {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) {
+          setError('User not authenticated.')
+          setLoading(false)
+          return
+        }
+
         // Fetch workspace_id using CRITICAL workspace pattern
         let workspaceId: string | null = null
 
         const { data: membership } = await supabase
           .from('workspace_members')
           .select('workspace_id')
+          .eq('user_id', user.id)
           .limit(1)
           .single()
 

@@ -24,7 +24,6 @@ function ActivityDetailContent({ activityId }: { activityId: string }) {
           .select(`
             *,
             contact:contacts(id, first_name, last_name, email, phone),
-            lead:leads(id, first_name, last_name, company_name, title),
             deal:deals(id, title, value)
           `)
           .eq('id', activityId)

@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import type { Lead, LeadFormData, LeadStatus, LeadPriority, LeadSource } from './types'
 import { STATUS_OPTIONS, PRIORITY_OPTIONS, SOURCE_OPTIONS, EMPTY_FORM_DATA } from './types'
+import { triggerAutomationAction } from '@/lib/automation/actions'
 
 interface LeadFormModalProps {
   mode: 'add' | 'edit'
@@ -163,11 +164,18 @@ export function LeadFormModal({ mode, lead, onSuccess, onClose }: LeadFormModalP
 
       if (mode === 'add') {
         // Fetch workspace_id using CRITICAL workspace pattern
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) {
+          setError('User not authenticated.')
+          setLoading(false)
+          return
+        }
         let workspaceId: string | null = null
 
         const { data: membership } = await supabase
           .from('workspace_members')
           .select('workspace_id')
+          .eq('user_id', user.id)
           .limit(1)
           .single()
 
@@ -191,11 +199,20 @@ export function LeadFormModal({ mode, lead, onSuccess, onClose }: LeadFormModalP
           company_id: formData.company_id || null,
         }
 
-        const { error: insertError } = await supabase
+        const { data: insertedData, error: insertError } = await supabase
           .from('leads')
           .insert(insertData as any)
+          .select()
+          .single()
 
         if (insertError) throw insertError
+        
+        // Trigger automation
+        await triggerAutomationAction('lead_created', { 
+          id: insertedData.id, 
+          title: insertedData.title, 
+          priority: insertedData.priority 
+        })
       } else {
         // Edit mode
         const updateData: Record<string, unknown> = {

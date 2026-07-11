@@ -86,6 +86,18 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     
+    const { data: membership } = await supabase
+      .from('workspace_members')
+      .select('workspace_id')
+      .eq('user_id', user.id)
+      .limit(1)
+      .single()
+    
+    const workspaceId = membership?.workspace_id
+    if (!workspaceId) {
+      return NextResponse.json({ error: 'No workspace found' }, { status: 400 })
+    }
+    
     const { id, is_active, name, description, trigger_config, action_config } = await request.json()
     
     const { data, error } = await supabase
@@ -99,6 +111,7 @@ export async function PUT(request: NextRequest) {
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)
+      .eq('workspace_id', workspaceId)
       .select()
       .single()
     
@@ -118,6 +131,18 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     
+    const { data: membership } = await supabase
+      .from('workspace_members')
+      .select('workspace_id')
+      .eq('user_id', user.id)
+      .limit(1)
+      .single()
+    
+    const workspaceId = membership?.workspace_id
+    if (!workspaceId) {
+      return NextResponse.json({ error: 'No workspace found' }, { status: 400 })
+    }
+    
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
     
@@ -129,6 +154,7 @@ export async function DELETE(request: NextRequest) {
       .from('automations')
       .delete()
       .eq('id', id)
+      .eq('workspace_id', workspaceId)
     
     if (error) throw error
     

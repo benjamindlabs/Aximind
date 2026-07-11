@@ -26,7 +26,6 @@ export async function GET(request: NextRequest) {
       .select(`
         id, type, title, occurred_at,
         contact:contacts(first_name, last_name),
-        lead:leads(title),
         deal:deals(title)
       `)
       .eq('workspace_id', workspaceId)

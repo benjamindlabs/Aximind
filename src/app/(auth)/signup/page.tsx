@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { AlertCircle, Sparkles, Mail, CheckCircle } from 'lucide-react'
+import { AlertCircle, Sparkles, Mail } from 'lucide-react'
+import { GoogleSignIn } from '@/components/auth/google-sign-in'
 
 export default function SignupPage() {
   const [fullName, setFullName] = React.useState('')
@@ -200,6 +201,19 @@ export default function SignupPage() {
                   </Link>
                 </p>
               </div>
+
+              {/* OR divider */}
+              <div className="relative my-6">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-zinc-700/60" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-zinc-900 px-3 text-zinc-500 tracking-widest">or</span>
+                </div>
+              </div>
+
+              {/* Google Sign-In */}
+              <GoogleSignIn onError={setError} />
             </>
           )}
         </div>

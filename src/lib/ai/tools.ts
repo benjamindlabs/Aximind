@@ -142,7 +142,6 @@ export async function getActivities(args: {
     .select(`
       id, type, title, description, outcome, duration_minutes, occurred_at,
       contact:contacts(first_name, last_name),
-      lead:leads(title),
       deal:deals(title)
     `)
     .eq('workspace_id', workspaceId)
@@ -259,69 +258,7 @@ export async function createContact(args: { first_name: string; last_name?: stri
     
     // 🔁 Trigger automation for contact_created
     try {
-      const { data: automations } = await supabase
-        .from('automations')
-        .select('*')
-        .eq('trigger_type', 'contact_created')
-        .eq('is_active', true)
-
-      if (automations && automations.length > 0) {
-        for (const automation of automations) {
-          let actionSuccess = false
-          let actionResult = null
-          let actionError = null
-
-          try {
-            if (automation.action_type === 'create_task') {
-              const actionConfig = automation.action_config || {}
-              const taskTitle = (actionConfig.title_template || actionConfig.title || `Follow up with ${args.first_name} ${args.last_name || ''}`)
-                .replace(/\{first_name\}/g, args.first_name)
-                .replace(/\{last_name\}/g, args.last_name || '')
-
-              const dueDate = actionConfig.due_days 
-                ? new Date(Date.now() + actionConfig.due_days * 86400000).toISOString() 
-                : null
-
-              await supabase.from('tasks').insert({
-                workspace_id: workspaceId,
-                title: taskTitle,
-                description: actionConfig.description || `Auto-created from new contact: ${args.first_name} ${args.last_name || ''}`,
-                priority: actionConfig.priority || 'medium',
-                status: 'pending',
-                due_date: dueDate,
-              })
-              actionResult = { task_title: taskTitle }
-              actionSuccess = true
-            }
-            
-            else if (automation.action_type === 'send_notification') {
-              const actionConfig = automation.action_config || {}
-              const message = (actionConfig.message_template || actionConfig.message || `New contact created: ${args.first_name} ${args.last_name || ''}`)
-                .replace(/\{first_name\}/g, args.first_name)
-                .replace(/\{last_name\}/g, args.last_name || '')
-              
-              // Notification logged in automation_logs instead of console
-              actionResult = { notification: message }
-              actionSuccess = true
-            }
-            
-          } catch (err: any) {
-            actionError = err.message
-            actionSuccess = false
-          }
-          
-          await supabase.from('automation_logs').insert({
-            automation_id: automation.id,
-            workspace_id: workspaceId,
-            trigger_type: 'contact_created',
-            trigger_data: { contact_id: data.id, first_name: args.first_name, last_name: args.last_name },
-            action_type: automation.action_type,
-            action_result: actionResult,
-            status: actionSuccess ? 'success' : 'failed',
-            error_message: actionError,
-          })
-        }
-      }
+      await checkTriggers('contact_created', { contact_id: data.id, first_name: args.first_name, last_name: args.last_name })
     } catch (err: any) {
       console.error('Contact creation automation error:', err?.message || 'Unknown error')
     }
@@ -349,93 +286,7 @@ export async function createLead(args: { title: string; description?: string; st
 
     // 🔁 SIMPLE DIRECT AUTOMATION - No queue, no Redis
     try {
-      // Fetch all active automations for lead_created
-      const { data: automations } = await supabase
-        .from('automations')
-        .select('*')
-        .eq('trigger_type', 'lead_created')
-        .eq('is_active', true)
-
-      if (automations && automations.length > 0) {
-        for (const automation of automations) {
-          let actionSuccess = false
-          let actionResult = null
-          let actionError = null
-
-          try {
-            // Execute based on action_type
-            if (automation.action_type === 'create_task') {
-              const config = automation.action_config || {}
-              
-              // Replace variables like {title} with actual values from the lead
-              const taskTitle = (config.title_template || config.title || `Follow up with ${args.title}`)
-                .replace(/\{title\}/g, args.title)
-                .replace(/\{priority\}/g, args.priority || 'medium')
-              
-              const dueDate = config.due_days 
-                ? new Date(Date.now() + config.due_days * 86400000).toISOString() 
-                : null
-
-              const { data: task, error: taskError } = await supabase
-                .from('tasks')
-                .insert({
-                  workspace_id: workspaceId,
-                  title: taskTitle,
-                  description: config.description || `Auto-created from lead: ${args.title}`,
-                  priority: config.priority || 'medium',
-                  status: 'pending',
-                  due_date: dueDate,
-                })
-                .select()
-                .single()
-
-              if (taskError) throw taskError
-              actionResult = { task_id: task.id, task_title: taskTitle }
-              actionSuccess = true
-            }
-            
-            else if (automation.action_type === 'send_notification') {
-              const config = automation.action_config || {}
-              const message = (config.message_template || config.message || `New lead created: ${args.title}`)
-                .replace(/\{title\}/g, args.title)
-              
-              // Just log to console for now (can be expanded to real notifications later)
-              // Notification logged in automation_logs instead of console
-              actionResult = { notification: message, sent: true }
-              actionSuccess = true
-            }
-            
-            else if (automation.action_type === 'update_status') {
-              const config = automation.action_config || {}
-              // Update the lead's status
-              const { error: updateError } = await supabase
-                .from('leads')
-                .update({ status: config.status_value || 'contacted' })
-                .eq('id', data.id)
-              
-              if (updateError) throw updateError
-              actionResult = { message: `Lead status updated to ${config.status_value || 'contacted'}` }
-              actionSuccess = true
-            }
-            
-          } catch (err: any) {
-            actionError = err.message
-            actionSuccess = false
-          }
-          
-          // Log the automation execution
-          await supabase.from('automation_logs').insert({
-            automation_id: automation.id,
-            workspace_id: workspaceId,
-            trigger_type: 'lead_created',
-            trigger_data: { id: data.id, title: args.title, priority: args.priority },
-            action_type: automation.action_type,
-            action_result: actionResult,
-            status: actionSuccess ? 'success' : 'failed',
-            error_message: actionError,
-          })
-        }
-      }
+      await checkTriggers('lead_created', { id: data.id, title: args.title, priority: args.priority })
     } catch (err: any) {
       console.error('Simple automation error:', err?.message || 'Unknown error')
       // Do NOT fail the lead creation if automation fails
@@ -505,75 +356,7 @@ export async function updateDealStage(args: { deal_title: string; stage_name: st
     
     // 🔁 Trigger automation for deal_stage_changed
     try {
-      const { data: automations } = await supabase
-        .from('automations')
-        .select('*')
-        .eq('trigger_type', 'deal_stage_changed')
-        .eq('is_active', true)
-
-      if (automations && automations.length > 0) {
-        for (const automation of automations) {
-          let actionSuccess = false
-          let actionResult = null
-          let actionError = null
-
-          // Check if stage matches the automation config
-          const config = automation.trigger_config || {}
-          if (config.stage_name && args.stage_name !== config.stage_name) {
-            continue // Skip if stage doesn't match
-          }
-
-          try {
-            if (automation.action_type === 'create_task') {
-              const actionConfig = automation.action_config || {}
-              const taskTitle = (actionConfig.title_template || actionConfig.title || `Follow up on deal: ${deal.title}`)
-                .replace(/\{title\}/g, deal.title)
-                .replace(/\{stage\}/g, args.stage_name)
-
-              const dueDate = actionConfig.due_days 
-                ? new Date(Date.now() + actionConfig.due_days * 86400000).toISOString() 
-                : null
-
-              await supabase.from('tasks').insert({
-                workspace_id: workspaceId,
-                title: taskTitle,
-                description: actionConfig.description || `Auto-created from deal stage change to ${args.stage_name}`,
-                priority: actionConfig.priority || 'medium',
-                status: 'pending',
-                due_date: dueDate,
-              })
-              actionResult = { task_title: taskTitle }
-              actionSuccess = true
-            }
-            
-            else if (automation.action_type === 'send_notification') {
-              const actionConfig = automation.action_config || {}
-              const message = (actionConfig.message_template || actionConfig.message || `Deal "${deal.title}" moved to ${args.stage_name}`)
-                .replace(/\{title\}/g, deal.title)
-                .replace(/\{stage\}/g, args.stage_name)
-              
-              // Notification logged in automation_logs instead of console
-              actionResult = { notification: message }
-              actionSuccess = true
-            }
-            
-          } catch (err: any) {
-            actionError = err.message
-            actionSuccess = false
-          }
-          
-          await supabase.from('automation_logs').insert({
-            automation_id: automation.id,
-            workspace_id: workspaceId,
-            trigger_type: 'deal_stage_changed',
-            trigger_data: { deal_id: deal.id, deal_title: deal.title, stage_name: args.stage_name },
-            action_type: automation.action_type,
-            action_result: actionResult,
-            status: actionSuccess ? 'success' : 'failed',
-            error_message: actionError,
-          })
-        }
-      }
+      await checkTriggers('deal_stage_changed', { deal_id: deal.id, deal_title: deal.title, stage_name: args.stage_name })
     } catch (err: any) {
       console.error('Deal stage automation error:', err?.message || 'Unknown error')
     }
@@ -596,67 +379,7 @@ export async function markTaskComplete(args: { task_title: string }) {
     
     // 🔁 Trigger automation for task_completed
     try {
-      const { data: automations } = await supabase
-        .from('automations')
-        .select('*')
-        .eq('trigger_type', 'task_completed')
-        .eq('is_active', true)
-
-      if (automations && automations.length > 0) {
-        for (const automation of automations) {
-          let actionSuccess = false
-          let actionResult = null
-          let actionError = null
-
-          try {
-            if (automation.action_type === 'send_notification') {
-              const actionConfig = automation.action_config || {}
-              const message = (actionConfig.message_template || actionConfig.message || `Task "${task.title}" has been completed`)
-                .replace(/\{title\}/g, task.title)
-              
-              // Notification logged in automation_logs instead of console
-              actionResult = { notification: message }
-              actionSuccess = true
-            }
-            
-            else if (automation.action_type === 'create_task') {
-              const actionConfig = automation.action_config || {}
-              const nextTaskTitle = (actionConfig.title_template || actionConfig.title || `Next step after: ${task.title}`)
-                .replace(/\{title\}/g, task.title)
-
-              const dueDate = actionConfig.due_days 
-                ? new Date(Date.now() + actionConfig.due_days * 86400000).toISOString() 
-                : null
-
-              await supabase.from('tasks').insert({
-                workspace_id: workspaceId,
-                title: nextTaskTitle,
-                description: actionConfig.description || `Auto-created after completing "${task.title}"`,
-                priority: actionConfig.priority || 'medium',
-                status: 'pending',
-                due_date: dueDate,
-              })
-              actionResult = { task_title: nextTaskTitle }
-              actionSuccess = true
-            }
-            
-          } catch (err: any) {
-            actionError = err.message
-            actionSuccess = false
-          }
-          
-          await supabase.from('automation_logs').insert({
-            automation_id: automation.id,
-            workspace_id: workspaceId,
-            trigger_type: 'task_completed',
-            trigger_data: { task_id: task.id, task_title: task.title },
-            action_type: automation.action_type,
-            action_result: actionResult,
-            status: actionSuccess ? 'success' : 'failed',
-            error_message: actionError,
-          })
-        }
-      }
+      await checkTriggers('task_completed', { task_id: task.id, task_title: task.title })
     } catch (err: any) {
       console.error('Task completion automation error:', err?.message || 'Unknown error')
     }

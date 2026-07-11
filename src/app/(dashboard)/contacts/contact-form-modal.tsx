@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import type { Contact, ContactFormData, ContactStatus, ContactSource } from './types'
 import { STATUS_OPTIONS, SOURCE_OPTIONS, EMPTY_FORM_DATA } from './types'
+import { triggerAutomationAction } from '@/lib/automation/actions'
 
 interface ContactFormModalProps {
   mode: 'add' | 'edit'
@@ -104,6 +105,13 @@ export function ContactFormModal({ mode, contact, onSuccess, onClose }: ContactF
       const supabase = createClient()
 
       if (mode === 'add') {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) {
+          setError('User not authenticated.')
+          setLoading(false)
+          return
+        }
+
         // Get a workspace_id for the insert
         let workspaceId: string | null = null
 
@@ -111,6 +119,7 @@ export function ContactFormModal({ mode, contact, onSuccess, onClose }: ContactF
         const { data: membership } = await supabase
           .from('workspace_members')
           .select('workspace_id')
+          .eq('user_id', user.id)
           .limit(1)
           .single()
 
@@ -134,11 +143,20 @@ export function ContactFormModal({ mode, contact, onSuccess, onClose }: ContactF
           notes: formData.notes.trim() || null,
         }
 
-        const { error: insertError } = await supabase
+        const { data: insertedData, error: insertError } = await supabase
           .from('contacts')
           .insert(insertData as any)
+          .select()
+          .single()
 
         if (insertError) throw insertError
+        
+        // Trigger automation
+        await triggerAutomationAction('contact_created', { 
+          contact_id: insertedData.id, 
+          first_name: insertedData.first_name, 
+          last_name: insertedData.last_name 
+        })
       } else {
         // Edit mode
         const updateData: Record<string, unknown> = {

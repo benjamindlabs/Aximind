@@ -3,8 +3,7 @@
 import * as React from 'react'
 import { Plus, LayoutGrid, List, Search, TrendingUp, DollarSign, Target, Award } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 import { KanbanBoard } from './kanban-board'
 import { ListView } from './list-view'
 import { DealFormModal } from './deal-form-modal'
@@ -14,6 +13,26 @@ import type { Deal, PipelineStage } from './types'
 import { formatCurrency } from './utils'
 
 type ViewMode = 'board' | 'list'
+
+function MiniStat({ label, value, icon: Icon, accentColor, accentBg }: {
+  label: string; value: string | number; icon: React.ComponentType<any>
+  accentColor: string; accentBg: string
+}) {
+  return (
+    <div
+      className="flex items-center gap-3.5 p-4 rounded-xl"
+      style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
+    >
+      <div className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: accentBg }}>
+        <Icon className="h-4 w-4" style={{ color: accentColor }} />
+      </div>
+      <div>
+        <div className="text-lg font-bold text-white leading-none">{value}</div>
+        <div className="text-xs mt-1 leading-none" style={{ color: 'rgba(255,255,255,0.42)' }}>{label}</div>
+      </div>
+    </div>
+  )
+}
 
 function DealsContent() {
   const { showToast } = useToast()
@@ -38,10 +57,18 @@ function DealsContent() {
       setLoading(true)
       const supabase = createClient()
       
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        showToast('error', 'User not authenticated.')
+        setLoading(false)
+        return
+      }
+
       let workspaceId: string | null = null
       const { data: membership } = await supabase
         .from('workspace_members')
         .select('workspace_id')
+        .eq('user_id', user.id)
         .limit(1)
         .single()
 
@@ -122,9 +149,6 @@ function DealsContent() {
 
       if (error) throw error
       
-      // Update local state is mostly handled by KanbanBoard optimistically,
-      // but we should refresh to get exact DB state or just trust the optimistic update
-      // Let's do a quiet background refresh
       const { data: dealData } = await supabase
         .from('deals')
         .select(`*, company:companies(name), contact:contacts(first_name, last_name, email)`)
@@ -138,7 +162,7 @@ function DealsContent() {
     } catch (error: any) {
       console.error('Error moving deal:', error?.message || 'Unknown error')
       showToast('error', 'Failed to update deal stage.')
-      fetchDealsAndStages() // revert on error
+      fetchDealsAndStages()
     }
   }
 
@@ -183,109 +207,95 @@ function DealsContent() {
   const winRate = deals.length > 0 ? Math.round((wonDeals.length / deals.length) * 100) : 0
 
   return (
-    <div className="flex flex-col h-[calc(100vh-2rem)] overflow-hidden">
-      {/* Header & Stats */}
-      <div className="shrink-0 mb-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Deals</h1>
-            <p className="text-sm text-zinc-400 mt-1">Manage your sales pipeline and track opportunities.</p>
-          </div>
-          <Button 
-            onClick={() => {
-              setFormMode('add')
-              setSelectedDeal(null)
-              setIsFormOpen(true)
-            }}
-            className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-500/20"
+    <div className="max-w-[1400px] mx-auto space-y-5 pb-10 ax-fade-up">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div
+            className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0"
+            style={{ background: 'rgba(99,102,241,0.14)', border: '1px solid rgba(99,102,241,0.22)' }}
           >
-            <Plus className="w-4 h-4 mr-2" />
-            Add Deal
-          </Button>
-        </div>
-
-        {/* Stats Ribbon */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-blue-500/10 flex items-center justify-center shrink-0">
-              <Target className="w-6 h-6 text-blue-500" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-zinc-400">Total Deals</p>
-              <h3 className="text-2xl font-bold text-white">{deals.length}</h3>
-            </div>
+            <DollarSign className="h-5 w-5" style={{ color: '#818cf8' }} />
           </div>
-          <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-indigo-500/10 flex items-center justify-center shrink-0">
-              <DollarSign className="w-6 h-6 text-indigo-500" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-zinc-400">Pipeline Value</p>
-              <h3 className="text-2xl font-bold text-white">{formatCurrency(totalValue)}</h3>
-            </div>
-          </div>
-          <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-              <Award className="w-6 h-6 text-emerald-500" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-zinc-400">Won Revenue</p>
-              <h3 className="text-2xl font-bold text-white">{formatCurrency(wonValue)}</h3>
-            </div>
-          </div>
-          <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-6 h-6 text-amber-500" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-zinc-400">Win Rate</p>
-              <h3 className="text-2xl font-bold text-white">{winRate}%</h3>
-            </div>
+          <div>
+            <h1 className="text-xl font-bold text-white flex items-center gap-2.5">
+              Deals
+              <span
+                className="text-xs font-semibold px-2 py-0.5 rounded-full"
+                style={{ background: 'rgba(99,102,241,0.14)', color: '#818cf8', border: '1px solid rgba(99,102,241,0.2)' }}
+              >
+                {filteredDeals.length}
+              </span>
+            </h1>
+            <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.42)' }}>Manage your sales pipeline and track opportunities.</p>
           </div>
         </div>
+        <button
+          onClick={() => {
+            setFormMode('add')
+            setSelectedDeal(null)
+            setIsFormOpen(true)
+          }}
+          className="ax-btn-primary px-4 py-2.5 text-sm flex items-center gap-2 cursor-pointer"
+        >
+          <Plus className="h-4 w-4" />
+          Add Deal
+        </button>
+      </div>
 
-        {/* Toolbar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-sm min-w-[260px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-            <Input 
-              placeholder="Search deals..." 
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 bg-zinc-900/50 border-zinc-800"
-            />
-          </div>
-          
-          <div className="flex items-center bg-zinc-900/50 p-1 rounded-lg border border-zinc-800/80 self-start sm:self-auto shrink-0">
-            <button
-              onClick={() => setViewMode('board')}
-              className={`p-2 rounded-md flex items-center gap-2 text-sm font-medium transition-colors ${
-                viewMode === 'board' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-              <span className="hidden sm:inline">Board</span>
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`p-2 rounded-md flex items-center gap-2 text-sm font-medium transition-colors ${
-                viewMode === 'list' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
-              }`}
-            >
-              <List className="w-4 h-4" />
-              <span className="hidden sm:inline">List</span>
-            </button>
-          </div>
+      {/* Stats Ribbon */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <MiniStat label="Total Deals" value={deals.length} icon={Target} accentColor="#60a5fa" accentBg="rgba(59,130,246,0.14)" />
+        <MiniStat label="Pipeline Value" value={formatCurrency(totalValue)} icon={DollarSign} accentColor="#818cf8" accentBg="rgba(99,102,241,0.14)" />
+        <MiniStat label="Won Revenue" value={formatCurrency(wonValue)} icon={Award} accentColor="#34d399" accentBg="rgba(16,185,129,0.14)" />
+        <MiniStat label="Win Rate" value={`${winRate}%`} icon={TrendingUp} accentColor="#fbbf24" accentBg="rgba(245,158,11,0.14)" />
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5" style={{ color: 'rgba(255,255,255,0.25)' }} />
+          <input
+            placeholder="Search deals..." 
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="ax-input h-9 pl-9 pr-4 text-sm"
+          />
+        </div>
+        
+        <div className="flex items-center p-1 rounded-xl self-start sm:self-auto shrink-0" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <button
+            onClick={() => setViewMode('board')}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+            style={viewMode === 'board'
+              ? { background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff', boxShadow: '0 2px 8px rgba(99,102,241,0.35)' }
+              : { color: 'rgba(255,255,255,0.45)' }
+            }
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Board</span>
+          </button>
+          <button
+            onClick={() => setViewMode('list')}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+            style={viewMode === 'list'
+              ? { background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff', boxShadow: '0 2px 8px rgba(99,102,241,0.35)' }
+              : { color: 'rgba(255,255,255,0.45)' }
+            }
+          >
+            <List className="w-3.5 h-3.5" />
+            <span>List</span>
+          </button>
         </div>
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-hidden min-h-0">
+      <div className="flex-1 min-h-0">
         {loading ? (
-          <div className="h-full flex items-center justify-center">
-            <div className="flex flex-col items-center gap-4">
-              <div className="w-8 h-8 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
-              <p className="text-sm text-zinc-500 font-medium animate-pulse">Loading deals...</p>
+          <div className="h-64 flex items-center justify-center">
+            <div className="flex flex-col items-center gap-3">
+              <Loader2 className="h-8 w-8 animate-spin" style={{ color: '#818cf8' }} />
+              <p className="text-sm font-medium animate-pulse" style={{ color: 'rgba(255,255,255,0.4)' }}>Loading deals...</p>
             </div>
           </div>
         ) : viewMode === 'board' ? (
@@ -344,6 +354,13 @@ function DealsContent() {
     </div>
   )
 }
+
+const Loader2 = ({ className, style }: { className?: string, style?: React.CSSProperties }) => (
+  <svg className={cn("animate-spin", className)} style={style} viewBox="0 0 24 24" fill="none">
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+  </svg>
+)
 
 export default function DealsPage() {
   return (

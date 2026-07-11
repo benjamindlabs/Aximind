@@ -25,7 +25,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         .select(`
           *,
           contact:contacts(id, first_name, last_name, email),
-          lead:leads(id, first_name, last_name, company_name),
+          lead:leads(id, title),
           deal:deals(id, title, value)
         `)
         .eq('id', taskId)
@@ -254,7 +254,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                     <div className="text-xs text-amber-400 mb-0.5 font-medium">Lead</div>
                     <h4 className="font-semibold text-white truncate group-hover:text-amber-400 transition-colors">
                       {/*@ts-ignore*/}
-                      {task.lead.first_name} {task.lead.last_name}
+                      {task.lead.title}
                     </h4>
                   </div>
                 </div>

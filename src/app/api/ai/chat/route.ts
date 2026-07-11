@@ -95,15 +95,25 @@ export async function POST(request: NextRequest) {
       // Execute each tool call
       for (const toolCall of assistantMsg.tool_calls) {
         const toolName = toolCall.function.name
-        const parsedArgs = JSON.parse(toolCall.function.arguments || '{}')
-        const toolArgs = parsedArgs === null ? {} : parsedArgs
-        const handler = toolHandlers[toolName]
-
+        let toolArgs = {}
         let toolResult: any
-        if (handler) {
-          toolResult = await handler(toolArgs)
-        } else {
-          toolResult = { error: `Unknown tool: ${toolName}` }
+        let parseError = false
+
+        try {
+          const parsed = JSON.parse(toolCall.function.arguments || '{}')
+          toolArgs = parsed === null ? {} : parsed
+        } catch (e: any) {
+          parseError = true
+          toolResult = { error: `Invalid JSON arguments: ${e.message}` }
+        }
+
+        if (!parseError) {
+          const handler = toolHandlers[toolName]
+          if (handler) {
+            toolResult = await handler(toolArgs)
+          } else {
+            toolResult = { error: `Unknown tool: ${toolName}` }
+          }
         }
 
         toolCallsMade.push({ name: toolName, args: toolArgs, result: toolResult })

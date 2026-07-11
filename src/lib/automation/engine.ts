@@ -1,14 +1,4 @@
 import { createClient } from '@/lib/supabase/server'
-import { Queue } from 'bullmq'
-import Redis from 'ioredis'
-
-const redisConnection = new Redis({
-  url: process.env.UPSTASH_REDIS_URL,
-  token: process.env.UPSTASH_REDIS_TOKEN,
-  maxRetriesPerRequest: null,
-} as any)
-
-const automationQueue = new Queue('automation-queue', { connection: redisConnection as any })
 
 export interface Automation {
   id: string
@@ -60,8 +50,8 @@ export async function checkTriggers(triggerType: string, data: any) {
     }
     
     if (shouldTrigger) {
-      // Add to queue
-      await automationQueue.add('execute-automation', {
+      // Execute synchronously (temporary workaround for broken BullMQ)
+      await executeAutomation({
         automationId: automation.id,
         workspaceId: automation.workspace_id,
         triggerType: triggerType,
@@ -181,4 +171,3 @@ async function updateStatusAction(workspaceId: string, config: any, triggerData:
   return { message: `Updated ${entity_type} status to ${status_value}` }
 }
 
-export { automationQueue, redisConnection }

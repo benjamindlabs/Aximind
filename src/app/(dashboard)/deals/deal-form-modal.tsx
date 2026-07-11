@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { createClient } from '@/lib/supabase/client'
 import type { Deal, DealFormData, PipelineStage } from './types'
 import { STATUS_OPTIONS, CURRENCY_OPTIONS, EMPTY_FORM_DATA } from './types'
+import { triggerAutomationAction } from '@/lib/automation/actions'
 
 interface DealFormModalProps {
   mode: 'add' | 'edit'
@@ -96,10 +97,14 @@ export function DealFormModal({ mode, deal, onSuccess, onClose }: DealFormModalP
       try {
         const supabase = createClient()
         
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) return
+
         let workspaceId: string | null = null
         const { data: membership } = await supabase
           .from('workspace_members')
           .select('workspace_id')
+          .eq('user_id', user.id)
           .limit(1)
           .single()
 
@@ -223,10 +228,17 @@ export function DealFormModal({ mode, deal, onSuccess, onClose }: DealFormModalP
       const probNum = parseInt(formData.probability, 10) || 0
 
       if (mode === 'add') {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) {
+          setError('User not authenticated.')
+          setLoading(false)
+          return
+        }
         let workspaceId: string | null = null
         const { data: membership } = await supabase
           .from('workspace_members')
           .select('workspace_id')
+          .eq('user_id', user.id)
           .limit(1)
           .single()
 
@@ -278,6 +290,16 @@ export function DealFormModal({ mode, deal, onSuccess, onClose }: DealFormModalP
           .eq('id', deal!.id)
 
         if (updateError) throw updateError
+
+        // Trigger automation if stage changed
+        if (deal && formData.stage_id !== deal.stage_id) {
+          const stageName = stages.find(s => s.id === formData.stage_id)?.name || ''
+          await triggerAutomationAction('deal_stage_changed', {
+            deal_id: deal.id,
+            deal_title: formData.title.trim(),
+            stage_name: stageName
+          })
+        }
       }
 
       onSuccess()
