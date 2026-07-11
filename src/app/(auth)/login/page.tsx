@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { AlertCircle, Sparkles } from 'lucide-react'
 import { GoogleSignIn } from '@/components/auth/google-sign-in'
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [email, setEmail] = React.useState('')
@@ -153,6 +153,14 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <React.Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-zinc-950 text-zinc-400">Loading...</div>}>
+      <LoginContent />
+    </React.Suspense>
   )
 }
 

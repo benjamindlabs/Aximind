@@ -238,10 +238,10 @@ export default function DashboardPage() {
       if (stagesRes?.data && dealsForPipelineRes?.data) {
         const stages = stagesRes.data; const openDeals = dealsForPipelineRes.data
         const dealsByStage: Record<string, typeof openDeals> = {}
-        openDeals.forEach(deal => { if (!dealsByStage[deal.stage_id]) dealsByStage[deal.stage_id] = []; dealsByStage[deal.stage_id].push(deal) })
-        const stageSummaries: StageSummary[] = stages.map((stage, idx) => {
+        openDeals.forEach((deal: any) => { if (!dealsByStage[deal.stage_id]) dealsByStage[deal.stage_id] = []; dealsByStage[deal.stage_id].push(deal) })
+        const stageSummaries: StageSummary[] = stages.map((stage: any, idx: any) => {
           const stageDeals = dealsByStage[stage.id] || []
-          return { id: stage.id, name: stage.name, dealCount: stageDeals.length, totalValue: stageDeals.reduce((s, d) => s + (d.value || 0), 0), proportion: 0, color: getStageColorClass(stage, idx) }
+          return { id: stage.id, name: stage.name, dealCount: stageDeals.length, totalValue: stageDeals.reduce((s: number, d: any) => s + (d.value || 0), 0), proportion: 0, color: getStageColorClass(stage, idx) }
         })
         const totalPipelineValue = stageSummaries.reduce((s, st) => s + st.totalValue, 0)
         stageSummaries.forEach(s => { s.proportion = totalPipelineValue > 0 ? (s.totalValue / totalPipelineValue) * 100 : 0 })
