@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 // Interfaces
 interface Automation {
@@ -28,7 +29,7 @@ interface Automation {
   description?: string
   trigger_type: 'lead_created' | 'deal_stage_changed' | 'task_overdue' | 'task_completed' | 'contact_created'
   trigger_config: any
-  action_type: 'create_task' | 'send_notification' | 'update_status'
+  action_type: 'create_task' | 'send_notification' | 'update_status' | 'send_email' | 'send_slack'
   action_config: any
   is_active: boolean
 }
@@ -65,6 +66,8 @@ const ACTION_LABELS: Record<string, string> = {
   create_task: 'Create a task',
   send_notification: 'Send a notification',
   update_status: 'Update status',
+  send_email: 'Send an email',
+  send_slack: 'Send a Slack message',
 }
 
 const SUGGESTED_TEMPLATES = [
@@ -95,6 +98,7 @@ const SUGGESTED_TEMPLATES = [
 ]
 
 export default function AutomationsPage() {
+  const canManage = useCan('manage_automations')
   const [automations, setAutomations] = React.useState<Automation[]>([])
   const [loading, setLoading] = React.useState(true)
   const [toasts, setToasts] = React.useState<Toast[]>([])
@@ -111,7 +115,7 @@ export default function AutomationsPage() {
   const [formName, setFormName] = React.useState('')
   const [formDescription, setFormDescription] = React.useState('')
   const [formTriggerType, setFormTriggerType] = React.useState<'lead_created' | 'deal_stage_changed' | 'task_overdue' | 'task_completed' | 'contact_created'>('lead_created')
-  const [formActionType, setFormActionType] = React.useState<'create_task' | 'send_notification' | 'update_status'>('create_task')
+  const [formActionType, setFormActionType] = React.useState<'create_task' | 'send_notification' | 'update_status' | 'send_email' | 'send_slack'>('create_task')
   
   // Conditional configs
   const [triggerPriority, setTriggerPriority] = React.useState('high')
@@ -124,6 +128,15 @@ export default function AutomationsPage() {
   const [actionNotificationMessage, setActionNotificationMessage] = React.useState('')
   const [actionUpdateEntityType, setActionUpdateEntityType] = React.useState('leads')
   const [actionUpdateStatusValue, setActionUpdateStatusValue] = React.useState('')
+  // Email action fields
+  const [actionEmailSubject, setActionEmailSubject]     = React.useState('')
+  const [actionEmailBody, setActionEmailBody]           = React.useState('')
+  const [actionEmailRecipient, setActionEmailRecipient] = React.useState<'lead_email' | 'assigned_user' | 'specific_email'>('lead_email')
+  const [actionEmailSpecific, setActionEmailSpecific]   = React.useState('')
+  // Slack action fields
+  const [actionSlackMessage, setActionSlackMessage]     = React.useState('')
+  const [actionSlackIntegrationId, setActionSlackIntegrationId] = React.useState('')
+  const [slackIntegrations, setSlackIntegrations]       = React.useState<any[]>([])
   const [isSaving, setIsSaving] = React.useState(false)
 
   // Toast Helper
@@ -139,7 +152,7 @@ export default function AutomationsPage() {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }
 
-  // Fetch all automations
+  // Fetch all automations and integrations
   const fetchAutomations = React.useCallback(async () => {
     setLoading(true)
     try {
@@ -147,8 +160,15 @@ export default function AutomationsPage() {
       if (!response.ok) throw new Error('Failed to fetch automations')
       const data = await response.json()
       setAutomations(data)
+
+      // Also fetch Slack integrations
+      const intResponse = await fetch('/api/integrations')
+      if (intResponse.ok) {
+        const intData = await intResponse.json()
+        setSlackIntegrations(intData.filter((i: any) => i.type === 'slack'))
+      }
     } catch (error: any) {
-      showToast('error', error.message || 'Error fetching automations')
+      showToast('error', error.message || 'Error fetching data')
     } finally {
       setLoading(false)
     }
@@ -181,6 +201,16 @@ export default function AutomationsPage() {
       setActionNotificationMessage(aConfig.message_template || aConfig.message || '')
       setActionUpdateEntityType(aConfig.entity_type || 'leads')
       setActionUpdateStatusValue(aConfig.status_value || '')
+
+      // Email fields
+      setActionEmailSubject(aConfig.subject || '')
+      setActionEmailBody(aConfig.body_template || '')
+      setActionEmailRecipient(aConfig.recipient || 'lead_email')
+      setActionEmailSpecific(aConfig.specific_email || '')
+
+      // Slack fields
+      setActionSlackMessage(aConfig.message_template || '')
+      setActionSlackIntegrationId(aConfig.integration_id || '')
     } else {
       setEditingAutomation(null)
       setFormName('')
@@ -198,6 +228,16 @@ export default function AutomationsPage() {
       setActionNotificationMessage('')
       setActionUpdateEntityType('leads')
       setActionUpdateStatusValue('')
+
+      // Reset email fields
+      setActionEmailSubject('')
+      setActionEmailBody('')
+      setActionEmailRecipient('lead_email')
+      setActionEmailSpecific('')
+
+      // Reset slack fields
+      setActionSlackMessage('')
+      setActionSlackIntegrationId('')
     }
     setIsFormModalOpen(true)
   }
@@ -235,6 +275,14 @@ export default function AutomationsPage() {
       action_config.entity_id_field = actionUpdateEntityType === 'leads' ? 'lead_id' : 'deal_id'
       action_config.status_field = 'status'
       action_config.status_value = actionUpdateStatusValue
+    } else if (formActionType === 'send_email') {
+      action_config.subject = actionEmailSubject
+      action_config.body_template = actionEmailBody
+      action_config.recipient = actionEmailRecipient
+      action_config.specific_email = actionEmailSpecific
+    } else if (formActionType === 'send_slack') {
+      action_config.message_template = actionSlackMessage
+      action_config.integration_id = actionSlackIntegrationId
     }
 
     try {
@@ -390,13 +438,15 @@ export default function AutomationsPage() {
             </p>
           </div>
         </div>
-        <button
-          onClick={() => openFormModal()}
-          className="ax-btn-primary px-4 py-2.5 text-sm flex items-center gap-2 cursor-pointer"
-        >
-          <Plus className="h-4 w-4" />
-          New Automation
-        </button>
+        {canManage && (
+          <button
+            onClick={() => openFormModal()}
+            className="ax-btn-primary px-4 py-2.5 text-sm flex items-center gap-2 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            New Automation
+          </button>
+        )}
       </div>
 
       {/* Suggested Templates Banner */}
@@ -419,14 +469,16 @@ export default function AutomationsPage() {
                 <h3 className="text-sm font-semibold text-zinc-200">{tmpl.name}</h3>
                 <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed">{tmpl.description}</p>
               </div>
-              <button
-                onClick={() => addQuickTemplate(tmpl)}
-                className="mt-4 flex items-center justify-center gap-1.5 w-full text-xs font-semibold py-2 px-3 rounded-lg transition-all cursor-pointer"
-                style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.55)' }}
-              >
-                <Plus className="h-3 w-3" />
-                Quick Add
-              </button>
+              {canManage && (
+                <button
+                  onClick={() => addQuickTemplate(tmpl)}
+                  className="mt-4 flex items-center justify-center gap-1.5 w-full text-xs font-semibold py-2 px-3 rounded-lg transition-all cursor-pointer"
+                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.55)' }}
+                >
+                  <Plus className="h-3 w-3" />
+                  Quick Add
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -461,10 +513,12 @@ export default function AutomationsPage() {
             <p className="text-xs text-zinc-500 mt-1 text-center max-w-sm">
               Automations run workflow triggers in the background. Create one or try a quick template above.
             </p>
-            <Button onClick={() => openFormModal()} size="sm" className="mt-5">
-              <Plus className="h-4 w-4 mr-1.5" />
-              Create Automation
-            </Button>
+            {canManage && (
+              <Button onClick={() => openFormModal()} size="sm" className="mt-5">
+                <Plus className="h-4 w-4 mr-1.5" />
+                Create Automation
+              </Button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -477,22 +531,24 @@ export default function AutomationsPage() {
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-4">
                     <h3
-                      className="font-bold text-base text-white hover:text-indigo-400 cursor-pointer transition-colors"
-                      onClick={() => openFormModal(automation)}
+                      className={cn("font-bold text-base text-white transition-colors", canManage ? "hover:text-indigo-400 cursor-pointer" : "")}
+                      onClick={() => canManage && openFormModal(automation)}
                     >
                       {automation.name}
                     </h3>
                     
-                    <button
-                      onClick={() => toggleStatus(automation)}
-                      className="cursor-pointer text-zinc-400 hover:text-white transition-colors"
-                    >
-                      {automation.is_active ? (
-                        <ToggleRight className="h-7 w-7 text-indigo-500" />
-                      ) : (
-                        <ToggleLeft className="h-7 w-7 text-zinc-650" />
-                      )}
-                    </button>
+                    {canManage && (
+                      <button
+                        onClick={() => toggleStatus(automation)}
+                        className="cursor-pointer text-zinc-400 hover:text-white transition-colors"
+                      >
+                        {automation.is_active ? (
+                          <ToggleRight className="h-7 w-7 text-indigo-500" />
+                        ) : (
+                          <ToggleLeft className="h-7 w-7 text-zinc-650" />
+                        )}
+                      </button>
+                    )}
                   </div>
                   
                   {automation.description && (
@@ -526,23 +582,25 @@ export default function AutomationsPage() {
                     View logs
                   </button>
 
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => openFormModal(automation)}
-                      className="h-8 px-3 rounded-lg text-xs font-semibold hover:text-white transition-all cursor-pointer"
-                      style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.6)' }}
-                      onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.08)' }}
-                      onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.04)' }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => deleteAutomation(automation.id)}
-                      className="h-8 w-8 rounded-lg flex items-center justify-center transition-all cursor-pointer text-zinc-400 hover:text-red-400 hover:bg-red-500/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  {canManage && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => openFormModal(automation)}
+                        className="h-8 px-3 rounded-lg text-xs font-semibold hover:text-white transition-all cursor-pointer"
+                        style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.6)' }}
+                        onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.08)' }}
+                        onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.04)' }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => deleteAutomation(automation.id)}
+                        className="h-8 w-8 rounded-lg flex items-center justify-center transition-all cursor-pointer text-zinc-400 hover:text-red-400 hover:bg-red-500/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -671,6 +729,8 @@ export default function AutomationsPage() {
                     <option value="create_task">Create a task</option>
                     <option value="send_notification">Send a notification</option>
                     <option value="update_status">Update status</option>
+                    <option value="send_email">Send Email</option>
+                    <option value="send_slack">Send Slack</option>
                   </select>
                 </div>
 
@@ -743,6 +803,142 @@ export default function AutomationsPage() {
                         value={actionUpdateStatusValue}
                         onChange={(e) => setActionUpdateStatusValue(e.target.value)}
                       />
+                    </div>
+                  </div>
+                )}
+
+                {formActionType === 'send_email' && (
+                  <div className="bg-zinc-950 p-4 border border-zinc-850 rounded-xl space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-zinc-400">Recipient</label>
+                      <select
+                        value={actionEmailRecipient}
+                        onChange={(e: any) => setActionEmailRecipient(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200"
+                      >
+                        <option value="lead_email">Lead/Contact Email</option>
+                        <option value="assigned_user">Assigned User / Owner Email</option>
+                        <option value="specific_email">Specific Email Address</option>
+                      </select>
+                    </div>
+
+                    {actionEmailRecipient === 'specific_email' && (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-zinc-400">Email Address</label>
+                        <Input
+                          type="email"
+                          placeholder="e.g. sales@mycompany.com"
+                          value={actionEmailSpecific}
+                          onChange={(e) => setActionEmailSpecific(e.target.value)}
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-zinc-400">Subject Template</label>
+                      <Input
+                        placeholder="e.g., Welcome to AXIMIND, {first_name}!"
+                        value={actionEmailSubject}
+                        onChange={(e) => setActionEmailSubject(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-zinc-400">Body Template (HTML/Text)</label>
+                      <textarea
+                        rows={4}
+                        placeholder="Hi {first_name}, thanks for checking out AXIMIND!"
+                        value={actionEmailBody}
+                        onChange={(e) => setActionEmailBody(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs text-zinc-200 placeholder-zinc-650 focus:border-indigo-500 focus:outline-hidden"
+                      />
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        <span className="text-[10px] text-zinc-400">Hints:</span>
+                        {['{first_name}', '{company}', '{email}', '{deal_name}', '{task_title}'].map(tag => (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => {
+                              setActionEmailBody(p => p + ' ' + tag)
+                            }}
+                            className="text-[10px] font-mono bg-zinc-900 hover:bg-zinc-850 text-indigo-400 px-1.5 py-0.5 rounded border border-zinc-800 transition-colors"
+                          >
+                            {tag}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Preview with Sample Data */}
+                    <div className="border-t border-zinc-850 pt-3 space-y-1.5">
+                      <label className="text-xs font-bold text-zinc-400 uppercase tracking-wider block">
+                        Preview (with Sample Data)
+                      </label>
+                      <div className="rounded-lg p-3 bg-zinc-900 text-xs border border-zinc-800 space-y-1">
+                        <p className="font-semibold text-zinc-300">
+                          Subject: <span className="text-white font-normal">{actionEmailSubject.replace(/\{first_name\}/g, 'John').replace(/\{company\}/g, 'Acme Corp').replace(/\{deal_name\}/g, 'Enterprise CRM Deal').replace(/\{task_title\}/g, 'Intro Call')}</span>
+                        </p>
+                        <div className="mt-2 text-zinc-400 border-t border-zinc-800/50 pt-2 whitespace-pre-wrap">
+                          {actionEmailBody.replace(/\{first_name\}/g, 'John').replace(/\{company\}/g, 'Acme Corp').replace(/\{email\}/g, 'john@acme.com').replace(/\{deal_name\}/g, 'Enterprise CRM Deal').replace(/\{task_title\}/g, 'Intro Call') || '(No body content)'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {formActionType === 'send_slack' && (
+                  <div className="bg-zinc-950 p-4 border border-zinc-850 rounded-xl space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-zinc-400">Slack Connection</label>
+                      {slackIntegrations.length === 0 ? (
+                        <div className="text-xs text-amber-400 bg-amber-950/20 border border-amber-900/30 p-2.5 rounded-lg space-y-1.5">
+                          <p>No Slack integrations configured yet.</p>
+                          <a
+                            href="/settings/integrations"
+                            target="_blank"
+                            className="text-indigo-400 hover:underline font-semibold block"
+                          >
+                            Set up Slack Webhook →
+                          </a>
+                        </div>
+                      ) : (
+                        <select
+                          value={actionSlackIntegrationId}
+                          onChange={(e) => setActionSlackIntegrationId(e.target.value)}
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200"
+                        >
+                          <option value="">— Select Webhook —</option>
+                          {slackIntegrations.map(i => (
+                            <option key={i.id} value={i.id}>{i.name} (Slack)</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-zinc-400">Slack Message Template</label>
+                      <textarea
+                        rows={3}
+                        placeholder="🔔 New lead registered: {first_name} from {company}!"
+                        value={actionSlackMessage}
+                        onChange={(e) => setActionSlackMessage(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs text-zinc-200 placeholder-zinc-650 focus:border-indigo-500 focus:outline-hidden"
+                      />
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        <span className="text-[10px] text-zinc-400">Hints:</span>
+                        {['{first_name}', '{company}', '{email}', '{deal_name}', '{task_title}'].map(tag => (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => {
+                              setActionSlackMessage(p => p + ' ' + tag)
+                            }}
+                            className="text-[10px] font-mono bg-zinc-900 hover:bg-zinc-850 text-indigo-400 px-1.5 py-0.5 rounded border border-zinc-800 transition-colors"
+                          >
+                            {tag}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}

@@ -7,6 +7,7 @@ import type { Deal, PipelineStage } from './types'
 import { formatCurrency, formatDate, getProbabilityColor } from './utils'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from './toast'
+import { useCan } from '@/hooks/usePermissions'
 
 interface KanbanBoardProps {
   stages: PipelineStage[]
@@ -18,6 +19,7 @@ interface KanbanBoardProps {
 
 export function KanbanBoard({ stages, deals, onDealMove, onEdit, onDelete }: KanbanBoardProps) {
   const { showToast } = useToast()
+  const canDelete = useCan('delete_data')
   
   // Group deals by stage locally for rendering
   const [boardData, setBoardData] = React.useState<Record<string, Deal[]>>({})
@@ -131,13 +133,15 @@ export function KanbanBoard({ stages, deals, onDealMove, onEdit, onDelete }: Kan
                             >
                               <Edit className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); onDelete(deal); }}
-                              className="p-1 text-red-400 hover:text-red-300 rounded hover:bg-red-500/20 transition-colors"
-                              title="Delete Deal"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canDelete && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); onDelete(deal); }}
+                                className="p-1 text-red-400 hover:text-red-300 rounded hover:bg-red-500/20 transition-colors"
+                                title="Delete Deal"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
 
                           <div className="mb-3">

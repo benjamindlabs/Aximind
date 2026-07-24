@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import {
   User, Building2, Users, CreditCard, Loader2, Upload,
@@ -9,6 +10,7 @@ import {
   XCircle, Key, Shield, Zap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { getRoleBadgeStyle } from '@/lib/auth/permissions'
 
 type Tab = 'profile' | 'workspace' | 'team' | 'billing'
 type ToastProps = { type: 'success' | 'error'; message: string }
@@ -67,11 +69,12 @@ function SectionCard({ children, title, subtitle }: { children: React.ReactNode;
   )
 }
 
-function SaveButton({ onClick, loading, label = 'Save Changes', disabled = false }: {
-  onClick: () => void; loading: boolean; label?: string; disabled?: boolean
+function SaveButton({ onClick, loading, label = 'Save Changes', disabled = false, type = 'button' }: {
+  onClick?: () => void; loading: boolean; label?: string; disabled?: boolean; type?: 'button' | 'submit'
 }) {
   return (
     <button
+      type={type}
       onClick={onClick}
       disabled={loading || disabled}
       className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl transition-all cursor-pointer disabled:opacity-40"
@@ -185,7 +188,7 @@ function ProfileTab({ showToast }: { showToast: (t: 'success' | 'error', m: stri
         <div className="flex items-center gap-5">
           <div className="relative h-20 w-20 rounded-2xl overflow-hidden group shrink-0 flex items-center justify-center text-2xl font-bold" style={{ background: 'rgba(99,102,241,0.15)', border: '2px solid rgba(99,102,241,0.3)', color: '#818cf8' }}>
             {profile?.avatar_url
-              ? <img src={profile.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+              ? <Image src={profile.avatar_url} alt="Avatar" width={80} height={80} className="h-full w-full object-cover" />
               : profile?.full_name?.charAt(0) || <User className="h-8 w-8 opacity-60" />
             }
             <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: 'rgba(0,0,0,0.6)' }}>
@@ -224,7 +227,7 @@ function ProfileTab({ showToast }: { showToast: (t: 'success' | 'error', m: stri
             <SettingsInput label="Confirm Password" value={passwordForm.confirm} onChange={v => setPasswordForm({ ...passwordForm, confirm: v })} type="password" />
             <div className="flex justify-end gap-2.5 pt-2">
               <button type="button" onClick={() => setIsPasswordModalOpen(false)} className="ax-btn-ghost px-4 py-2 text-sm cursor-pointer rounded-xl">Cancel</button>
-              <SaveButton onClick={() => {}} loading={false} label="Update Password" />
+              <SaveButton type="submit" loading={false} label="Update Password" />
             </div>
           </form>
         </Modal>
@@ -312,6 +315,8 @@ function WorkspaceTab({ showToast }: { showToast: (t: 'success' | 'error', m: st
 // ────────────────────────────────────────────────────────────────────────────
 // TEAM TAB
 // ────────────────────────────────────────────────────────────────────────────
+import { useUserRole } from '@/hooks/usePermissions'
+
 function TeamTab({ showToast }: { showToast: (t: 'success' | 'error', m: string) => void }) {
   const [loading, setLoading]   = React.useState(true)
   const [members, setMembers]   = React.useState<any[]>([])
@@ -319,6 +324,17 @@ function TeamTab({ showToast }: { showToast: (t: 'success' | 'error', m: string)
   const [inviteEmail, setInviteEmail] = React.useState('')
   const [inviteRole, setInviteRole]   = React.useState('member')
   const [inviting, setInviting]   = React.useState(false)
+
+  const { role: currentUserRole } = useUserRole()
+  const isAdmin = currentUserRole === 'admin' || currentUserRole === 'owner'
+  const supabase = createClient()
+  const [currentUserId, setCurrentUserId] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) setCurrentUserId(user.id)
+    })
+  }, [])
 
   const fetchMembers = React.useCallback(async () => {
     try {
@@ -328,7 +344,7 @@ function TeamTab({ showToast }: { showToast: (t: 'success' | 'error', m: string)
       setMembers(data)
     } catch (e: any) { showToast('error', e.message) }
     finally { setLoading(false) }
-  }, [])
+  }, [showToast])
 
   React.useEffect(() => { fetchMembers() }, [fetchMembers])
 
@@ -363,11 +379,19 @@ function TeamTab({ showToast }: { showToast: (t: 'success' | 'error', m: string)
     } catch (e: any) { showToast('error', e.message) }
   }
 
-  const getRoleStyle = (role: string): React.CSSProperties => {
-    if (role === 'owner') return { background: 'rgba(99,102,241,0.14)',  color: '#818cf8', border: '1px solid rgba(99,102,241,0.25)' }
-    if (role === 'admin') return { background: 'rgba(168,85,247,0.14)',  color: '#c084fc', border: '1px solid rgba(168,85,247,0.25)' }
-    return                       { background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.09)' }
+  const handleLeaveWorkspace = async () => {
+    if (!currentUserId) return
+    if (!confirm('Are you sure you want to leave this workspace?')) return
+    try {
+      const res = await fetch(`/api/workspace/members/${currentUserId}`, { method: 'DELETE' })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error)
+      showToast('success', 'You have successfully left the workspace')
+      window.location.href = '/login'
+    } catch (e: any) { showToast('error', e.message) }
   }
+
+  const getRoleStyle = (role: string): React.CSSProperties => getRoleBadgeStyle(role)
 
   if (loading) return <TabLoader />
 
@@ -378,12 +402,24 @@ function TeamTab({ showToast }: { showToast: (t: 'success' | 'error', m: string)
           <h3 className="text-sm font-bold text-white">Team Members</h3>
           <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.42)' }}>Manage who has access to this workspace.</p>
         </div>
-        <button
-          onClick={() => setIsInviteModalOpen(true)}
-          className="ax-btn-primary px-4 py-2 text-sm flex items-center gap-2 cursor-pointer shrink-0"
-        >
-          <Plus className="h-4 w-4" /> Invite Member
-        </button>
+        <div className="flex items-center gap-2">
+          {!isAdmin && (
+            <button
+              onClick={handleLeaveWorkspace}
+              className="px-4 py-2 text-sm font-semibold text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 hover:border-red-500/30 rounded-xl cursor-pointer transition-all"
+            >
+              Leave Workspace
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              onClick={() => setIsInviteModalOpen(true)}
+              className="ax-btn-primary px-4 py-2 text-sm flex items-center gap-2 cursor-pointer shrink-0"
+            >
+              <Plus className="h-4 w-4" /> Invite Member
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="rounded-2xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
@@ -414,7 +450,7 @@ function TeamTab({ showToast }: { showToast: (t: 'success' | 'error', m: string)
                       className="h-8 w-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden"
                       style={{ background: 'rgba(99,102,241,0.15)', color: '#818cf8' }}
                     >
-                      {member.avatar_url ? <img src={member.avatar_url} alt="" className="h-full w-full object-cover" /> : member.name.charAt(0).toUpperCase()}
+                      {member.avatar_url ? <Image src={member.avatar_url} alt="" width={32} height={32} className="h-full w-full object-cover" /> : member.name.charAt(0).toUpperCase()}
                     </div>
                     <div>
                       <p className="text-sm font-medium text-white">{member.name}</p>
@@ -425,28 +461,32 @@ function TeamTab({ showToast }: { showToast: (t: 'success' | 'error', m: string)
                 <td className="px-5 py-3.5">
                   <select
                     value={member.role}
+                    disabled={!isAdmin || member.id === currentUserId}
                     onChange={e => handleRoleChange(member.id, e.target.value)}
-                    className="text-xs rounded-lg px-2.5 py-1.5 focus:outline-none cursor-pointer font-semibold capitalize"
+                    className="text-xs rounded-lg px-2.5 py-1.5 focus:outline-none cursor-pointer font-semibold capitalize disabled:opacity-75 disabled:cursor-not-allowed"
                     style={getRoleStyle(member.role)}
                   >
                     <option value="owner">Owner</option>
                     <option value="admin">Admin</option>
                     <option value="member">Member</option>
+                    <option value="viewer">Viewer</option>
                   </select>
                 </td>
                 <td className="px-5 py-3.5">
                   <span className="text-xs" style={{ color: 'rgba(255,255,255,0.38)' }}>{new Date(member.created_at).toLocaleDateString()}</span>
                 </td>
                 <td className="px-5 py-3.5">
-                  <button
-                    onClick={() => handleRemove(member.id)}
-                    className="h-7 w-7 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
-                    style={{ color: 'rgba(255,255,255,0.35)' }}
-                    onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#f87171'; (e.currentTarget as HTMLElement).style.background = 'rgba(239,68,68,0.1)' }}
-                    onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.35)'; (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {isAdmin && member.id !== currentUserId && (
+                    <button
+                      onClick={() => handleRemove(member.id)}
+                      className="h-7 w-7 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
+                      style={{ color: 'rgba(255,255,255,0.35)' }}
+                      onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#f87171'; (e.currentTarget as HTMLElement).style.background = 'rgba(239,68,68,0.1)' }}
+                      onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.35)'; (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -468,6 +508,7 @@ function TeamTab({ showToast }: { showToast: (t: 'success' | 'error', m: string)
               >
                 <option value="member">Member</option>
                 <option value="admin">Admin</option>
+                <option value="viewer">Viewer</option>
               </select>
             </div>
             <div className="flex justify-end gap-2.5 pt-2">
@@ -650,6 +691,16 @@ export default function SettingsPage() {
           >
             <Key className="h-4 w-4 shrink-0" />
             API Keys
+          </Link>
+          <Link
+            href="/settings/integrations"
+            className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-sm font-medium transition-all shrink-0 whitespace-nowrap"
+            style={{ color: 'rgba(255,255,255,0.52)', border: '1px solid transparent' }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.05)' }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+          >
+            <Zap className="h-4 w-4 shrink-0" />
+            Integrations
           </Link>
         </nav>
 

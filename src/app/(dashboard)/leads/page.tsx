@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
+import { useCan } from '@/hooks/usePermissions'
 import type { Lead, LeadStatus, LeadPriority } from './types'
 import {
   formatDate, formatCurrency, getStatusClasses, getStatusDotColor,
@@ -138,6 +139,7 @@ function LeadsContent() {
   const [editLead, setEditLead]       = React.useState<Lead | null>(null)
   const [deleteLead, setDeleteLead]   = React.useState<Lead | null>(null)
   const [deleteLoading, setDeleteLoading] = React.useState(false)
+  const canDelete = useCan('delete_data')
 
   const statusRef   = React.useRef<HTMLDivElement>(null!)
   const priorityRef = React.useRef<HTMLDivElement>(null!)
@@ -342,15 +344,17 @@ function LeadsContent() {
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            onClick={() => setDeleteLead(lead)}
-                            className="h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer transition-all"
-                            style={{ color: 'rgba(255,255,255,0.35)' }}
-                            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#f87171'; (e.currentTarget as HTMLElement).style.background = 'rgba(239,68,68,0.1)' }}
-                            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.35)'; (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {canDelete && (
+                            <button
+                              onClick={() => setDeleteLead(lead)}
+                              className="h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer transition-all"
+                              style={{ color: 'rgba(255,255,255,0.35)' }}
+                              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#f87171'; (e.currentTarget as HTMLElement).style.background = 'rgba(239,68,68,0.1)' }}
+                              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.35)'; (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -375,9 +379,11 @@ function LeadsContent() {
                       <button onClick={() => setEditLead(lead)} className="h-9 w-9 rounded-lg flex items-center justify-center" style={{ color: 'rgba(255,255,255,0.4)' }}>
                         <Pencil className="h-4 w-4" />
                       </button>
-                      <button onClick={() => setDeleteLead(lead)} className="h-9 w-9 rounded-lg flex items-center justify-center" style={{ color: 'rgba(255,255,255,0.4)' }}>
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {canDelete && (
+                        <button onClick={() => setDeleteLead(lead)} className="h-9 w-9 rounded-lg flex items-center justify-center" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">

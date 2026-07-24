@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 import type { Contact, ContactStatus } from './types'
 import {
   getInitials, getAvatarColor, formatDate, getStatusClasses,
@@ -45,6 +46,7 @@ function ContactCard({
   onDelete: () => void
 }) {
   const fullName    = getFullName(contact.first_name, contact.last_name)
+  const canDelete   = useCan('delete_data')
   const initials    = getInitials(contact.first_name, contact.last_name)
   const avatarColor = getAvatarColor(fullName)
 
@@ -126,16 +128,18 @@ function ContactCard({
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
-        <button
-          onClick={onDelete}
-          className="h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer"
-          style={{ color: 'rgba(255,255,255,0.35)' }}
-          onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#f87171'; (e.currentTarget as HTMLElement).style.background = 'rgba(239,68,68,0.1)' }}
-          onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.35)'; (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-          title="Delete"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        {canDelete && (
+          <button
+            onClick={onDelete}
+            className="h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer"
+            style={{ color: 'rgba(255,255,255,0.35)' }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#f87171'; (e.currentTarget as HTMLElement).style.background = 'rgba(239,68,68,0.1)' }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.35)'; (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+            title="Delete"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     </div>
   )

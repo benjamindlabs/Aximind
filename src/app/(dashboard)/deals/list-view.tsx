@@ -4,6 +4,7 @@ import * as React from 'react'
 import { Edit, Trash2, Building, User, ChevronRight } from 'lucide-react'
 import type { Deal, PipelineStage } from './types'
 import { formatCurrency, formatDate, getProbabilityColor, getStatusColor } from './utils'
+import { useCan } from '@/hooks/usePermissions'
 
 interface ListViewProps {
   deals: Deal[]
@@ -13,6 +14,8 @@ interface ListViewProps {
 }
 
 export function ListView({ deals, stages, onEdit, onDelete }: ListViewProps) {
+  const canDelete = useCan('delete_data')
+
   const getStageName = (stageId: string) => {
     return stages.find(s => s.id === stageId)?.name || 'Unknown Stage'
   }
@@ -103,13 +106,15 @@ export function ListView({ deals, stages, onEdit, onDelete }: ListViewProps) {
                     >
                       <Edit className="w-4 h-4" />
                     </button>
-                    <button
-                      onClick={() => onDelete(deal)}
-                      className="p-1.5 text-zinc-400 hover:text-red-400 rounded-md hover:bg-red-500/10 transition-colors"
-                      title="Delete Deal"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {canDelete && (
+                      <button
+                        onClick={() => onDelete(deal)}
+                        className="p-1.5 text-zinc-400 hover:text-red-400 rounded-md hover:bg-red-500/10 transition-colors"
+                        title="Delete Deal"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                     <a
                       href={`/deals/${deal.id}`}
                       className="p-1.5 text-zinc-400 hover:text-indigo-400 rounded-md hover:bg-indigo-500/10 transition-colors"
@@ -148,12 +153,14 @@ export function ListView({ deals, stages, onEdit, onDelete }: ListViewProps) {
                 >
                   <Edit className="h-4 w-4" />
                 </button>
-                <button
-                  onClick={() => onDelete(deal)}
-                  className="h-10 w-10 rounded-lg text-zinc-500 hover:bg-red-500/10 hover:text-red-400 flex items-center justify-center"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {canDelete && (
+                  <button
+                    onClick={() => onDelete(deal)}
+                    className="h-10 w-10 rounded-lg text-zinc-500 hover:bg-red-500/10 hover:text-red-400 flex items-center justify-center"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </div>
             

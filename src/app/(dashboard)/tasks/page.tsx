@@ -11,6 +11,7 @@ import { DeleteConfirmation } from './delete-confirmation'
 import { ToastProvider, useToast } from './toast'
 import type { Task, TaskStatus, TaskPriority } from './types'
 import { formatDate, getStatusColor, getPriorityColor, isOverdue, isToday, isUpcoming } from './utils'
+import { useCan } from '@/hooks/usePermissions'
 
 type ViewTab = 'all' | 'today' | 'upcoming'
 
@@ -78,6 +79,7 @@ function TasksContent() {
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false)
   const [taskToDelete, setTaskToDelete] = React.useState<Task | null>(null)
   const [isDeleting, setIsDeleting]   = React.useState(false)
+  const canDelete = useCan('delete_data')
 
   const fetchTasks = React.useCallback(async () => {
     try {
@@ -277,7 +279,7 @@ function TasksContent() {
       <div className="rounded-2xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.035)', border: '1px solid rgba(255,255,255,0.07)' }}>
         {loading ? (
           <div className="p-5 space-y-2.5">
-            {[...Array(5)].map(i => <div key={i} className="h-16 ax-skeleton rounded-xl" />)}
+            {[...Array(5)].map((_, i) => <div key={i} className="h-16 ax-skeleton rounded-xl" />)}
           </div>
         ) : filteredTasks.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
@@ -376,15 +378,17 @@ function TasksContent() {
                     >
                       <Edit className="h-3.5 w-3.5" />
                     </button>
-                    <button
-                      onClick={() => { setTaskToDelete(task); setIsDeleteOpen(true) }}
-                      className="h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer"
-                      style={{ color: 'rgba(255,255,255,0.35)' }}
-                      onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#f87171'; (e.currentTarget as HTMLElement).style.background = 'rgba(239,68,68,0.1)' }}
-                      onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.35)'; (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {canDelete && (
+                      <button
+                        onClick={() => { setTaskToDelete(task); setIsDeleteOpen(true) }}
+                        className="h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer"
+                        style={{ color: 'rgba(255,255,255,0.35)' }}
+                        onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#f87171'; (e.currentTarget as HTMLElement).style.background = 'rgba(239,68,68,0.1)' }}
+                        onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.35)'; (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               )

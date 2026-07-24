@@ -5,11 +5,22 @@ import { Bot, X, Send, Sparkles, RefreshCcw, Loader2, Mic, MicOff, Volume2, Volu
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/lib/utils'
+import { streamChat } from '@/lib/ai/stream'
 
 type Message = {
   id: string
   role: 'user' | 'assistant'
   content: string
+}
+
+type PendingConfirmation = {
+  toolCallId: string
+  toolName: string
+  toolArgs: any
+  message: string
+  userMessage: string
+  historySnapshot: { role: string; content: string }[]
+  conversationId: string | null
 }
 
 const WELCOME_MESSAGE: Message = {
@@ -25,6 +36,7 @@ export function AiChatWidget() {
   const [messages, setMessages] = React.useState<Message[]>([WELCOME_MESSAGE])
   const [isLoading, setIsLoading] = React.useState(false)
   const [conversationId, setConversationId] = React.useState<string | null>(null)
+  const [pendingConfirmation, setPendingConfirmation] = React.useState<PendingConfirmation | null>(null)
   
   // Voice states
   const [isListening, setIsListening] = React.useState(false)
@@ -192,6 +204,7 @@ export function AiChatWidget() {
     setMessages(prev => [...prev, userMsg])
     setMessage('')
     setIsLoading(true)
+    setPendingConfirmation(null)
 
     try {
       let currentConversationId = conversationId;
@@ -212,51 +225,99 @@ export function AiChatWidget() {
 
       let historyMap = messages
         .filter(msg => msg.id !== '1' && msg.content !== 'Chat history cleared. A new conversation will start with your next message.')
-        .map(msg => ({
-          role: msg.role,
-          content: msg.content
-        }));
+        .map(msg => ({ role: msg.role, content: msg.content }))
       
       if (historyMap.length > 0 && historyMap[0].role === 'assistant') {
-        historyMap = historyMap.slice(1);
+        historyMap = historyMap.slice(1)
       }
       
-      const response = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const assistantId = (Date.now() + 1).toString()
+      const assistantMsg: Message = { id: assistantId, role: 'assistant', content: '' }
+      setMessages(prev => [...prev, assistantMsg])
+
+      await streamChat(
+        {
           message: userMsg.content,
           history: historyMap,
           conversationId: currentConversationId
-        }),
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to get response')
-      }
-
-      const assistantMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: data.message || 'I processed your request, but received no text response.',
-      }
-
-      setMessages(prev => [...prev, assistantMsg])
-      speakResponse(assistantMsg.content)
+        },
+        (chunk) => {
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: m.content + chunk } : m))
+        },
+        (fullText) => {
+          speakResponse(fullText || 'I processed your request, but received no text response.')
+        },
+        (error) => {
+          console.error('Chat error:', error?.message || 'Unknown error')
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: 'Sorry, I encountered an error while processing your request. Please try again.' } : m))
+        },
+        (data) => {
+          setMessages(prev => prev.filter(m => m.id !== assistantId))
+          const confirmMsg: Message = { id: (Date.now() + 1).toString(), role: 'assistant', content: data.message }
+          setMessages(prev => [...prev, confirmMsg])
+          setPendingConfirmation({
+            toolCallId: data.toolCallId,
+            toolName:   data.toolName,
+            toolArgs:   data.toolArgs,
+            message:    data.message,
+            userMessage: userMsg.content,
+            historySnapshot: historyMap,
+            conversationId: currentConversationId,
+          })
+        }
+      )
     } catch (error: any) {
       console.error('Chat error:', error?.message || 'Unknown error')
-      const errorMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: 'Sorry, I encountered an error while processing your request. Please try again.',
-      }
-      setMessages(prev => [...prev, errorMsg])
-      speakResponse(errorMsg.content)
     } finally {
       setIsLoading(false)
     }
+  }
+
+  const sendConfirmed = async () => {
+    if (!pendingConfirmation) return
+    setIsLoading(true)
+    setPendingConfirmation(null)
+    const confirmUserMsg: Message = { id: Date.now().toString(), role: 'user', content: 'Yes, confirm.' }
+    setMessages(prev => [...prev, confirmUserMsg])
+    try {
+      const assistantId = (Date.now() + 1).toString()
+      const assistantMsg: Message = { id: assistantId, role: 'assistant', content: '' }
+      setMessages(prev => [...prev, assistantMsg])
+
+      await streamChat(
+        {
+          message: pendingConfirmation.userMessage,
+          history: pendingConfirmation.historySnapshot,
+          conversationId: pendingConfirmation.conversationId,
+          confirmed: true,
+          confirmedToolCall: {
+            toolCallId: pendingConfirmation.toolCallId,
+            toolName:   pendingConfirmation.toolName,
+            toolArgs:   pendingConfirmation.toolArgs,
+          },
+        },
+        (chunk) => {
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: m.content + chunk } : m))
+        },
+        (fullText) => {
+          speakResponse(fullText || 'Done!')
+        },
+        (error) => {
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: 'Something went wrong. Please try again.' } : m))
+        }
+      )
+    } catch (err: any) {
+      console.error(err)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const sendCancelled = () => {
+    setPendingConfirmation(null)
+    const cancelMsg: Message = { id: Date.now().toString(), role: 'user', content: 'No, cancel.' }
+    const replyMsg: Message = { id: (Date.now() + 1).toString(), role: 'assistant', content: "Understood, I've cancelled that action. Is there anything else I can help you with?" }
+    setMessages(prev => [...prev, cancelMsg, replyMsg])
   }
 
   const handleSend = (e?: React.FormEvent) => {
@@ -405,6 +466,26 @@ export function AiChatWidget() {
                 </div>
               </div>
             ))}
+
+            {/* Confirmation buttons */}
+            {pendingConfirmation && !isLoading && (
+              <div className="flex gap-2 justify-start pl-1">
+                <button
+                  onClick={sendConfirmed}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all cursor-pointer"
+                  style={{ background: 'linear-gradient(135deg,#22c55e,#16a34a)', boxShadow: '0 2px 6px rgba(34,197,94,0.3)' }}
+                >
+                  ✓ Confirm
+                </button>
+                <button
+                  onClick={sendCancelled}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                  style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.25)' }}
+                >
+                  ✕ Cancel
+                </button>
+              </div>
+            )}
             
             {isLoading && (
               <div className="flex w-full justify-start">
@@ -423,7 +504,7 @@ export function AiChatWidget() {
               <input
                 type="text"
                 value={message}
-                onChange={(e) => setMessage(e.target.value)}
+                onChange={(e) => setMessage(e.target.value.slice(0, 2000))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault()
@@ -466,8 +547,14 @@ export function AiChatWidget() {
                 </button>
               </div>
             </div>
-            <div className="mt-2 text-center">
+            <div className="mt-2 flex items-center justify-between px-1">
               <span className="text-[9px] text-zinc-500 uppercase tracking-wider font-medium">Powered by Groq</span>
+              <span
+                className="text-[10px] font-medium tabular-nums"
+                style={{ color: message.length > 1800 ? (message.length >= 2000 ? '#f87171' : '#fbbf24') : '#71717a' }}
+              >
+                {message.length} / 2000
+              </span>
             </div>
           </div>
         </div>

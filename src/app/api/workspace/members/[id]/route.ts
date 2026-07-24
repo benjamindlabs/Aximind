@@ -19,8 +19,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'No workspace found' }, { status: 404 })
     }
 
-    if (membership.role !== 'owner') {
-      return NextResponse.json({ error: 'Only owners can change member roles' }, { status: 403 })
+    if (membership.role !== 'owner' && membership.role !== 'admin') {
+      return NextResponse.json({ error: 'Only admins or owners can change member roles' }, { status: 403 })
     }
 
     if (user.id === targetUserId) {

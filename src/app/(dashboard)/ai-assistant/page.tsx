@@ -9,6 +9,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
+import { streamChat } from '@/lib/ai/stream'
 
 interface Conversation {
   id: string; title: string; created_at: string; updated_at: string
@@ -52,6 +53,12 @@ export default function AIAssistantPage() {
   const [isListening, setIsListening] = React.useState(false)
   const [voiceEnabled, setVoiceEnabled] = React.useState(true)
   const [recognition, setRecognition]   = React.useState<any>(null)
+
+  const [pendingConfirmation, setPendingConfirmation] = React.useState<{
+    toolCallId: string; toolName: string; toolArgs: any
+    userMessage: string; historySnapshot: { role: string; content: string }[]
+    conversationId: string | null
+  } | null>(null)
 
   const messagesEndRef = React.useRef<HTMLDivElement>(null)
   const textareaRef    = React.useRef<HTMLTextAreaElement>(null)
@@ -129,7 +136,7 @@ export default function AIAssistantPage() {
     const textToSend = (messageText || input).trim()
     if (!textToSend || isResponding) return
     const userMsg: Message = { id: `user-${Date.now()}`, role: 'user', content: textToSend, created_at: new Date().toISOString() }
-    setMessages(prev => [...prev, userMsg]); setInput(''); setIsResponding(true)
+    setMessages(prev => [...prev, userMsg]); setInput(''); setIsResponding(true); setPendingConfirmation(null)
     try {
       let activeConversationId = selectedId
       if (!activeConversationId) {
@@ -139,16 +146,76 @@ export default function AIAssistantPage() {
         const newConv = await convRes.json(); activeConversationId = newConv.id; setSelectedId(newConv.id)
       }
       const history = messages.filter(m => m.role !== 'system_error' && m.id !== 'welcome').map(m => ({ role: m.role, content: m.content }))
-      const chatRes = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: textToSend, conversationId: activeConversationId, history }) })
-      const chatData = await chatRes.json()
-      if (!chatRes.ok) throw new Error(chatData.error || 'AI request failed')
-      const assistantMsg: Message = { id: `assistant-${Date.now()}`, role: 'assistant', content: chatData.message || 'Done.', created_at: new Date().toISOString() }
-      setMessages(prev => [...prev, assistantMsg]); speakResponse(assistantMsg.content); await fetchConversations()
+      
+      const assistantId = `assistant-${Date.now()}`
+      const assistantMsg: Message = { id: assistantId, role: 'assistant', content: '', created_at: new Date().toISOString() }
+      setMessages(prev => [...prev, assistantMsg])
+
+      await streamChat(
+        { message: textToSend, conversationId: activeConversationId, history },
+        (chunk) => {
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: m.content + chunk } : m))
+        },
+        async (fullText) => {
+          speakResponse(fullText || 'Done.')
+          await fetchConversations()
+        },
+        (error) => {
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: error.message || 'An error occurred. Please try again.', role: 'system_error' } : m))
+        },
+        (data) => {
+          setMessages(prev => prev.filter(m => m.id !== assistantId))
+          const confirmMsg: Message = { id: `confirm-${Date.now()}`, role: 'assistant', content: data.message, created_at: new Date().toISOString() }
+          setMessages(prev => [...prev, confirmMsg])
+          setPendingConfirmation({
+            toolCallId: data.toolCallId, toolName: data.toolName, toolArgs: data.toolArgs,
+            userMessage: textToSend, historySnapshot: history, conversationId: activeConversationId,
+          })
+        }
+      )
     } catch (err: any) {
       console.error('Send error:', err?.message || 'Unknown error')
       setMessages(prev => [...prev, { id: `err-${Date.now()}`, role: 'system_error', content: err.message || 'An error occurred. Please try again.', created_at: new Date().toISOString() }])
     } finally { setIsResponding(false) }
   }, [input, isResponding, selectedId, messages, speakResponse])
+
+  const sendConfirmed = React.useCallback(async () => {
+    if (!pendingConfirmation) return
+    setIsResponding(true); setPendingConfirmation(null)
+    const confirmUserMsg: Message = { id: `user-${Date.now()}`, role: 'user', content: 'Yes, confirm.', created_at: new Date().toISOString() }
+    setMessages(prev => [...prev, confirmUserMsg])
+    try {
+      const assistantId = `assistant-${Date.now()}`
+      const assistantMsg: Message = { id: assistantId, role: 'assistant', content: '', created_at: new Date().toISOString() }
+      setMessages(prev => [...prev, assistantMsg])
+
+      await streamChat(
+        {
+          message: pendingConfirmation.userMessage, history: pendingConfirmation.historySnapshot,
+          conversationId: pendingConfirmation.conversationId, confirmed: true,
+          confirmedToolCall: { toolCallId: pendingConfirmation.toolCallId, toolName: pendingConfirmation.toolName, toolArgs: pendingConfirmation.toolArgs },
+        },
+        (chunk) => {
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: m.content + chunk } : m))
+        },
+        (fullText) => {
+          speakResponse(fullText || 'Done!')
+        },
+        (error) => {
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: 'Something went wrong. Please try again.', role: 'system_error' } : m))
+        }
+      )
+    } catch (err: any) {
+      setMessages(prev => [...prev, { id: `err-${Date.now()}`, role: 'system_error', content: 'Something went wrong. Please try again.', created_at: new Date().toISOString() }])
+    } finally { setIsResponding(false) }
+  }, [pendingConfirmation, speakResponse])
+
+  const sendCancelled = React.useCallback(() => {
+    setPendingConfirmation(null)
+    const cancelMsg: Message = { id: `user-${Date.now()}`, role: 'user', content: 'No, cancel.', created_at: new Date().toISOString() }
+    const replyMsg: Message = { id: `assistant-${Date.now()}`, role: 'assistant', content: "Understood, I've cancelled that action. Anything else I can help with?", created_at: new Date().toISOString() }
+    setMessages(prev => [...prev, cancelMsg, replyMsg])
+  }, [])
 
   const fetchConversations = React.useCallback(async () => {
     try {
@@ -252,7 +319,7 @@ export default function AIAssistantPage() {
         <div className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5">
           {isListLoading ? (
             <div className="space-y-1.5 p-2">
-              {[...Array(5)].map(i => (
+              {[...Array(5)].map((_, i) => (
                 <div key={i} className="p-3 rounded-xl space-y-1.5">
                   <div className="h-3 w-3/4 ax-skeleton" />
                   <div className="h-2.5 w-1/4 ax-skeleton" />
@@ -426,6 +493,26 @@ export default function AIAssistantPage() {
                   </div>
                 </div>
               ))}
+
+              {/* Confirmation buttons */}
+              {pendingConfirmation && !isResponding && (
+                <div className="flex gap-3 justify-start pl-11">
+                  <button
+                    onClick={sendConfirmed}
+                    className="px-5 py-2 rounded-xl text-sm font-semibold text-white transition-all cursor-pointer"
+                    style={{ background: 'linear-gradient(135deg,#22c55e,#16a34a)', boxShadow: '0 4px 12px rgba(34,197,94,0.3)' }}
+                  >
+                    ✓ Confirm
+                  </button>
+                  <button
+                    onClick={sendCancelled}
+                    className="px-5 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer"
+                    style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171', border: '1px solid rgba(239,68,68,0.25)' }}
+                  >
+                    ✕ Cancel
+                  </button>
+                </div>
+              )}
 
               {/* Typing indicator */}
               {isResponding && (

@@ -24,9 +24,18 @@ import {
   Search,
   ChevronRight,
   ArrowUpRight,
+  FileSpreadsheet,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { AiChatWidget } from '@/components/ai-chat-widget'
+import { NotificationBell } from '@/components/NotificationBell'
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
+import { useOnboarding } from '@/hooks/useOnboarding'
+import dynamic from 'next/dynamic'
+
+const AiChatWidget = dynamic(() => import('@/components/ai-chat-widget').then(mod => mod.AiChatWidget), { ssr: false })
+const SearchModal = dynamic(() => import('@/components/SearchModal').then(mod => mod.SearchModal), { ssr: false })
+const KeyboardShortcutsModal = dynamic(() => import('@/components/KeyboardShortcutsModal').then(mod => mod.KeyboardShortcutsModal), { ssr: false })
+const OnboardingOverlay = dynamic(() => import('@/components/onboarding/OnboardingOverlay').then(mod => mod.OnboardingOverlay), { ssr: false })
 
 interface NavItem {
   name: string
@@ -35,16 +44,17 @@ interface NavItem {
 }
 
 const mainNavItems: NavItem[] = [
-  { name: 'Dashboard',    href: '/dashboard',    icon: LayoutDashboard },
-  { name: 'Analytics',   href: '/analytics',    icon: BarChart3 },
-  { name: 'Contacts',    href: '/contacts',     icon: Users },
-  { name: 'Companies',   href: '/companies',    icon: Building2 },
-  { name: 'Leads',       href: '/leads',        icon: Target },
-  { name: 'Deals',       href: '/deals',        icon: DollarSign },
-  { name: 'Tasks',       href: '/tasks',        icon: CheckSquare },
-  { name: 'Activities',  href: '/activities',   icon: Activity },
-  { name: 'Automations', href: '/automations',  icon: Zap },
-  { name: 'AI Assistant',href: '/ai-assistant', icon: Bot },
+  { name: 'Dashboard',    href: '/dashboard',      icon: LayoutDashboard },
+  { name: 'Analytics',   href: '/analytics',      icon: BarChart3 },
+  { name: 'Contacts',    href: '/contacts',       icon: Users },
+  { name: 'Companies',   href: '/companies',      icon: Building2 },
+  { name: 'Leads',       href: '/leads',          icon: Target },
+  { name: 'Deals',       href: '/deals',          icon: DollarSign },
+  { name: 'Tasks',       href: '/tasks',          icon: CheckSquare },
+  { name: 'Activities',  href: '/activities',     icon: Activity },
+  { name: 'Automations', href: '/automations',    icon: Zap },
+  { name: 'AI Assistant',href: '/ai-assistant',   icon: Bot },
+  { name: 'Import/Export',href: '/import-export', icon: FileSpreadsheet },
 ]
 
 // ── All business logic UNCHANGED ──────────────────────────────────────────
@@ -54,7 +64,41 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [user, setUser]                   = React.useState<any>(null)
   const [loading, setLoading]             = React.useState(true)
   const [isSidebarOpen, setIsSidebarOpen] = React.useState(false)
+  const [isSearchOpen, setIsSearchOpen]   = React.useState(false)
+  const [isShortcutsOpen, setIsShortcutsOpen] = React.useState(false)
   const hasSetupWorkspace                 = React.useRef(false)
+  
+  const { isOnboarding, currentStep, currentStepIndex, totalSteps, nextStep, skipOnboarding } = useOnboarding()
+
+  useKeyboardShortcuts((action) => {
+    switch (action) {
+      case 'search':
+        setIsSearchOpen((prev) => !prev)
+        break
+      case 'help':
+        setIsShortcutsOpen((prev) => !prev)
+        break
+      case 'nav_dashboard':
+        router.push('/dashboard')
+        break
+      case 'nav_contacts':
+        router.push('/contacts')
+        break
+      case 'nav_leads':
+        router.push('/leads')
+        break
+      case 'nav_deals':
+        router.push('/deals')
+        break
+      case 'nav_tasks':
+        router.push('/tasks')
+        break
+      case 'escape':
+        setIsSearchOpen(false)
+        setIsShortcutsOpen(false)
+        break
+    }
+  })
 
   React.useEffect(() => {
     const supabase = createClient()
@@ -203,9 +247,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </p>
             </div>
           </div>
-          <button className="mt-2.5 text-[11px] font-semibold flex items-center gap-1 transition-colors" style={{ color: '#818cf8' }}>
+          <Link href="/settings" className="mt-2.5 text-[11px] font-semibold flex items-center gap-1 transition-colors hover:underline" style={{ color: '#818cf8' }}>
             Learn more <ArrowUpRight className="h-3 w-3" />
-          </button>
+          </Link>
         </div>
 
         {/* Settings link */}
@@ -352,28 +396,44 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* Search */}
-            <div
-              className="flex items-center gap-2 h-8 px-3 rounded-lg w-40 cursor-pointer"
+            {/* Search — opens SearchModal */}
+            <button
+              onClick={() => setIsSearchOpen(true)}
+              className="flex items-center gap-2 h-8 px-3 rounded-lg cursor-pointer transition-all"
               style={{ background: 'rgba(255,255,255,0.055)', border: '1px solid rgba(255,255,255,0.08)' }}
+              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = 'rgba(99,102,241,0.35)' }}
+              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = 'rgba(255,255,255,0.08)' }}
             >
               <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'rgba(255,255,255,0.28)' }} />
-              <span className="text-[12.5px] select-none" style={{ color: 'rgba(255,255,255,0.28)' }}>
-                Search...
-              </span>
-            </div>
-
-            {/* Bell */}
-            <button
-              className="relative h-8 w-8 rounded-lg flex items-center justify-center transition-all cursor-pointer"
-              style={{ background: 'rgba(255,255,255,0.055)', border: '1px solid rgba(255,255,255,0.08)' }}
-            >
-              <Bell className="h-4 w-4" style={{ color: 'rgba(255,255,255,0.45)' }} />
+              <span className="text-[12px] select-none" style={{ color: 'rgba(255,255,255,0.28)' }}>Search...</span>
               <span
-                className="absolute top-1 right-1 h-2 w-2 rounded-full"
-                style={{ background: '#6366f1', border: '1.5px solid #0b1040' }}
-              />
+                className="hidden xl:inline text-[10px] font-medium px-1 py-0.5 rounded ml-1"
+                style={{ background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.28)', border: '1px solid rgba(255,255,255,0.1)' }}
+              >
+                ⌘K
+              </span>
             </button>
+
+            {/* Keyboard shortcuts hint */}
+            <button
+              onClick={() => setIsShortcutsOpen(true)}
+              title="Keyboard shortcuts (⌘?)"
+              className="hidden xl:flex items-center justify-center h-8 w-8 rounded-lg cursor-pointer transition-all"
+              style={{ background: 'rgba(255,255,255,0.055)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.28)' }}
+              onMouseEnter={e => {
+                (e.currentTarget as HTMLElement).style.borderColor = 'rgba(99,102,241,0.35)'
+                ;(e.currentTarget as HTMLElement).style.color = '#818cf8'
+              }}
+              onMouseLeave={e => {
+                (e.currentTarget as HTMLElement).style.borderColor = 'rgba(255,255,255,0.08)'
+                ;(e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.28)'
+              }}
+            >
+              <span className="text-[13px] font-bold select-none">?</span>
+            </button>
+
+            {/* Bell — live notification center */}
+            <NotificationBell />
 
             {/* User avatar */}
             {user && (
@@ -397,8 +457,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
       </div>
 
-      {/* AI Chat Widget - unchanged */}
+      {/* AI Chat Widget */}
       <AiChatWidget />
+
+      {/* Global Search Modal */}
+      <SearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
+
+      {/* Keyboard Shortcuts Help */}
+      <KeyboardShortcutsModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
+
+      {/* Onboarding Overlay */}
+      {isOnboarding && currentStep && (
+        <OnboardingOverlay 
+          step={currentStep}
+          stepIndex={currentStepIndex}
+          totalSteps={totalSteps}
+          onNext={nextStep}
+          onSkip={skipOnboarding}
+        />
+      )}
     </div>
   )
 }

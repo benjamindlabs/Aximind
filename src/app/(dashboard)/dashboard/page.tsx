@@ -21,12 +21,10 @@ import {
   CheckCircle2,
   XCircle,
   X,
-  Zap,
   Clock,
   BarChart2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { trackEvent } from '@/lib/posthog'
 
 // ── Types ─────────────────────────────────────────────────────────────────
 interface DashboardActivity {
@@ -333,13 +331,6 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              onClick={() => { trackEvent('test_click', { page: 'dashboard' }); showToast('success', 'PostHog event tracked!') }}
-              className="ax-btn-primary px-3.5 py-2 text-xs cursor-pointer"
-            >
-              <Zap className="h-3.5 w-3.5 inline mr-1" />
-              Test Event
-            </button>
             <button
               onClick={handleRefresh}
               disabled={loading || refreshing}

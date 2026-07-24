@@ -69,7 +69,6 @@ export async function updateSession(request: NextRequest) {
     if (PUBLIC_API_PREFIXES.some(prefix => pathname.startsWith(prefix))) {
         return supabaseResponse
     }
-
     // 3. Unauthenticated users: block protected pages and private API routes
     if (!user) {
         // Private API routes → 401
@@ -82,6 +81,34 @@ export async function updateSession(request: NextRequest) {
             const url = request.nextUrl.clone()
             url.pathname = '/login'
             return NextResponse.redirect(url)
+        }
+    } else {
+        // 4. Role-based route protection for authenticated users
+        if (pathname.startsWith('/settings') || pathname.startsWith('/import-export')) {
+            const { data: membership } = await supabase
+                .from('workspace_members')
+                .select('role')
+                .eq('user_id', user.id)
+                .limit(1)
+                .single()
+
+            const role = membership?.role
+
+            if (pathname.startsWith('/settings')) {
+                if (role !== 'admin' && role !== 'owner') {
+                    const url = request.nextUrl.clone()
+                    url.pathname = '/dashboard'
+                    return NextResponse.redirect(url)
+                }
+            }
+
+            if (pathname.startsWith('/import-export')) {
+                if (role !== 'admin' && role !== 'owner' && role !== 'member') {
+                    const url = request.nextUrl.clone()
+                    url.pathname = '/dashboard'
+                    return NextResponse.redirect(url)
+                }
+            }
         }
     }
 
