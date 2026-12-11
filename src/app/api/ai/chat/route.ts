@@ -8,6 +8,43 @@ import { requiresConfirmation, formatConfirmationMessage } from '@/lib/ai/confir
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
+const PRIMARY_GROQ_MODEL = process.env.GROQ_MODEL || 'qwen/qwen3.8-27b'
+const GROQ_MODEL_CANDIDATES = Array.from(
+  new Set([PRIMARY_GROQ_MODEL, 'qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'])
+)
+
+function isModelNotFoundError(err: any): boolean {
+  const code = err?.error?.error?.code || err?.error?.code || err?.code
+  const msg = String(err?.message || '')
+  return code === 'model_not_found' || err?.status === 404 || msg.includes('model_not_found') || msg.includes('does not exist')
+}
+
+async function createStreamingCompletion(params: {
+  messages: Groq.Chat.ChatCompletionMessageParam[]
+  tools?: Groq.Chat.ChatCompletionTool[]
+  tool_choice?: Groq.Chat.ChatCompletionToolChoiceOption
+  max_tokens?: number
+}) {
+  let lastError: any = null
+  for (const model of GROQ_MODEL_CANDIDATES) {
+    try {
+      return await groq.chat.completions.create({
+        ...params,
+        model,
+        stream: true,
+      })
+    } catch (err: any) {
+      lastError = err
+      if (isModelNotFoundError(err)) {
+        console.warn(`[AI Chat] Model "${model}" unavailable, trying fallback...`)
+        continue
+      }
+      throw err
+    }
+  }
+  throw lastError || new Error('No working Groq model available')
+}
+
 // Tool handlers with snake_case to camelCase support
 const toolHandlers: Record<string, (args: any) => Promise<any>> = new Proxy(importedToolHandlers as any, {
   get(target, prop: string) {
@@ -21,6 +58,10 @@ const MAX_MESSAGE_LENGTH = 2000
 
 export async function POST(request: NextRequest) {
   try {
+    if (!process.env.GROQ_API_KEY) {
+      return NextResponse.json({ error: 'GROQ_API_KEY is not configured on the server.' }, { status: 500 })
+    }
+
     // ── Rate limiting (per IP) ──────────────────────────────────────────────
     const ip =
       request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
@@ -113,11 +154,9 @@ export async function POST(request: NextRequest) {
               },
             ]
 
-            const finalResponse = await groq.chat.completions.create({
-              model: 'llama-3.3-70b-versatile',
+            const finalResponse = await createStreamingCompletion({
               messages: confirmedMessages,
-              max_tokens: 1024,
-              stream: true,
+              max_tokens: 2048,
             })
 
             let finalReply = ''
@@ -132,8 +171,10 @@ export async function POST(request: NextRequest) {
             if (conversationId) {
               await supabase.from('ai_messages').insert([
                 { conversation_id: conversationId, role: 'user', content: message },
-                { conversation_id: conversationId, role: 'assistant', content: finalReply,
-                  tool_calls: [{ name: toolName, args: toolArgs, result: toolResult }] },
+                {
+                  conversation_id: conversationId, role: 'assistant', content: finalReply,
+                  tool_calls: [{ name: toolName, args: toolArgs, result: toolResult }]
+                },
               ])
               await supabase
                 .from('ai_conversations')
@@ -160,13 +201,11 @@ export async function POST(request: NextRequest) {
           while (iterations < maxIterations) {
             let response
             try {
-              response = await groq.chat.completions.create({
-                model: 'llama-3.3-70b-versatile',
+              response = await createStreamingCompletion({
                 messages,
                 tools: toolDefinitions,
                 tool_choice: 'auto',
-                max_tokens: 1024,
-                stream: true,
+                max_tokens: 2048,
               })
             } catch (err: any) {
               if (err?.error?.error?.code === 'tool_use_failed' || (err.message && err.message.includes('tool_use_failed'))) {
@@ -191,7 +230,13 @@ export async function POST(request: NextRequest) {
                 for (const tc of delta.tool_calls) {
                   const index = tc.index
                   if (!currentToolCalls[index]) {
-                    currentToolCalls[index] = { id: tc.id, type: 'function', function: { name: tc.function?.name || '', arguments: '' } }
+                    currentToolCalls[index] = { id: tc.id || '', type: 'function', function: { name: '', arguments: '' } }
+                  }
+                  if (tc.id && !currentToolCalls[index].id) {
+                    currentToolCalls[index].id = tc.id
+                  }
+                  if (tc.function?.name) {
+                    currentToolCalls[index].function.name += tc.function.name
                   }
                   if (tc.function?.arguments) {
                     currentToolCalls[index].function.arguments += tc.function.arguments

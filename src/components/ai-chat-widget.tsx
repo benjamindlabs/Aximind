@@ -6,6 +6,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/lib/utils'
 import { streamChat } from '@/lib/ai/stream'
+import { useVoiceChat } from '@/hooks/useVoiceChat'
 
 type Message = {
   id: string
@@ -37,19 +38,37 @@ export function AiChatWidget() {
   const [isLoading, setIsLoading] = React.useState(false)
   const [conversationId, setConversationId] = React.useState<string | null>(null)
   const [pendingConfirmation, setPendingConfirmation] = React.useState<PendingConfirmation | null>(null)
-  
-  // Voice states
-  const [isListening, setIsListening] = React.useState(false)
-  const [voiceEnabled, setVoiceEnabled] = React.useState(true)
-  const [recognition, setRecognition] = React.useState<any>(null)
 
   // Drag states
   const [position, setPosition] = React.useState({ x: 0, y: 0 })
   const [isDragging, setIsDragging] = React.useState(false)
   const [hasDragged, setHasDragged] = React.useState(false)
   const dragStartRef = React.useRef({ x: 0, y: 0, posX: 0, posY: 0 })
-  
+
   const messagesEndRef = React.useRef<HTMLDivElement>(null)
+  const submitMessageRef = React.useRef<(text: string) => void>(() => { })
+
+  const {
+    isListening,
+    isTranscribing,
+    voiceEnabled,
+    setVoiceEnabled,
+    toggleListening,
+    speakResponse,
+    stopSpeaking,
+    unlockVoice,
+  } = useVoiceChat({
+    onTranscript: (transcript) => {
+      setMessage(transcript)
+      submitMessageRef.current(transcript)
+    },
+    onError: (errMsg) => {
+      setMessages(prev => [
+        ...prev,
+        { id: Date.now().toString(), role: 'assistant', content: errMsg },
+      ])
+    },
+  })
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -69,7 +88,7 @@ export function AiChatWidget() {
           if (convs && convs.length > 0) {
             const latestConv = convs[0]
             setConversationId(latestConv.id)
-            
+
             const msgRes = await fetch(`/api/ai/conversations/${latestConv.id}`)
             if (msgRes.ok) {
               const msgs = await msgRes.json()
@@ -91,114 +110,11 @@ export function AiChatWidget() {
     initChat()
   }, [])
 
-  // Initialize speech recognition
-  React.useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-      if (SpeechRecognition) {
-        const recognitionInstance = new SpeechRecognition()
-        recognitionInstance.continuous = false
-        recognitionInstance.interimResults = false
-        recognitionInstance.lang = 'en-US'
-        setRecognition(recognitionInstance)
-      }
-    }
-  }, [])
-
-  // Clean up speech on unmount
-  React.useEffect(() => {
-    return () => {
-      if (recognition) recognition.abort()
-      if (window.speechSynthesis) window.speechSynthesis.cancel()
-    }
-  }, [recognition])
-
-  // Stop speech when user starts typing or sending a new message
-  React.useEffect(() => {
-    if (window.speechSynthesis && (message.length > 0 || isLoading)) {
-      window.speechSynthesis.cancel()
-    }
-  }, [message, isLoading])
-
-  // Load voices on mount
-  React.useEffect(() => {
-    let handleVoicesChanged: (() => void) | null = null;
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      // Preload voices
-      window.speechSynthesis.getVoices()
-      
-      handleVoicesChanged = () => {
-        window.speechSynthesis.getVoices()
-      }
-      // Some browsers need this to load voices async
-      window.speechSynthesis.addEventListener('voiceschanged', handleVoicesChanged)
-    }
-
-    return () => {
-      if (typeof window !== 'undefined' && window.speechSynthesis && handleVoicesChanged) {
-        window.speechSynthesis.removeEventListener('voiceschanged', handleVoicesChanged)
-      }
-    }
-  }, [])
-
-  // Speak response function
-  const speakResponse = React.useCallback((text: string) => {
-    if (!voiceEnabled) return
-    
-    // Cancel any ongoing speech
-    if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.cancel()
-    }
-    
-    // Clean the text more thoroughly
-    let cleanText = text
-      // Remove markdown
-      .replace(/\*/g, '')
-      .replace(/_/g, '')
-      .replace(/\[(.*?)\]\((.*?)\)/g, '$1')
-      .replace(/`(.*?)`/g, '$1')
-      .replace(/\n/g, ' ')
-      .replace(/#{1,6}\s/g, '')
-      // Remove extra spaces
-      .replace(/\s+/g, ' ')
-      // Remove special characters that cause issues
-      .replace(/[^\w\s\.,!?]/g, '')
-      // Trim and limit length
-      .trim()
-      .slice(0, 300)
-    
-    // Don't speak if text is too short or empty
-    if (cleanText.length < 3) return
-    
-    // Small delay to ensure any previous speech is fully cancelled
-    setTimeout(() => {
-      const utterance = new SpeechSynthesisUtterance(cleanText)
-      utterance.rate = 0.9
-      utterance.pitch = 1.0
-      utterance.lang = 'en-US'
-      
-      // Use a more reliable voice
-      const voices = window.speechSynthesis.getVoices()
-      const preferredVoice = voices.find(voice => 
-        voice.lang === 'en-US' && voice.name.includes('Google')
-      ) || voices.find(voice => voice.lang === 'en-US')
-      
-      if (preferredVoice) {
-        utterance.voice = preferredVoice
-      }
-      
-      // Add error handling
-      utterance.onerror = (event: any) => {
-        if (event.error === 'interrupted' || event.error === 'canceled') return;
-        console.error('Speech error:', event.error || event)
-      }
-      
-      window.speechSynthesis.speak(utterance)
-    }, 50)
-  }, [voiceEnabled])
-
-  const submitMessage = async (textToSend: string) => {
+  const submitMessage = React.useCallback(async (textToSend: string) => {
     if (!textToSend.trim() || isLoading) return
+
+    unlockVoice()
+    stopSpeaking()
 
     const userMsg: Message = { id: Date.now().toString(), role: 'user', content: textToSend.trim() }
     setMessages(prev => [...prev, userMsg])
@@ -208,7 +124,7 @@ export function AiChatWidget() {
 
     try {
       let currentConversationId = conversationId;
-      
+
       if (!currentConversationId) {
         const titleMatch = userMsg.content.substring(0, 30);
         const titleRes = await fetch('/api/ai/conversations', {
@@ -226,11 +142,11 @@ export function AiChatWidget() {
       let historyMap = messages
         .filter(msg => msg.id !== '1' && msg.content !== 'Chat history cleared. A new conversation will start with your next message.')
         .map(msg => ({ role: msg.role, content: msg.content }))
-      
+
       if (historyMap.length > 0 && historyMap[0].role === 'assistant') {
         historyMap = historyMap.slice(1)
       }
-      
+
       const assistantId = (Date.now() + 1).toString()
       const assistantMsg: Message = { id: assistantId, role: 'assistant', content: '' }
       setMessages(prev => [...prev, assistantMsg])
@@ -245,21 +161,22 @@ export function AiChatWidget() {
           setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: m.content + chunk } : m))
         },
         (fullText) => {
-          speakResponse(fullText || 'I processed your request, but received no text response.')
+          speakResponse(fullText || 'Done.')
         },
         (error) => {
           console.error('Chat error:', error?.message || 'Unknown error')
-          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: 'Sorry, I encountered an error while processing your request. Please try again.' } : m))
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: error?.message || 'Sorry, I encountered an error while processing your request. Please try again.' } : m))
         },
         (data) => {
           setMessages(prev => prev.filter(m => m.id !== assistantId))
           const confirmMsg: Message = { id: (Date.now() + 1).toString(), role: 'assistant', content: data.message }
           setMessages(prev => [...prev, confirmMsg])
+          speakResponse(data.message)
           setPendingConfirmation({
             toolCallId: data.toolCallId,
-            toolName:   data.toolName,
-            toolArgs:   data.toolArgs,
-            message:    data.message,
+            toolName: data.toolName,
+            toolArgs: data.toolArgs,
+            message: data.message,
             userMessage: userMsg.content,
             historySnapshot: historyMap,
             conversationId: currentConversationId,
@@ -271,10 +188,16 @@ export function AiChatWidget() {
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [conversationId, isLoading, messages, speakResponse, stopSpeaking, unlockVoice])
+
+  React.useEffect(() => {
+    submitMessageRef.current = submitMessage
+  }, [submitMessage])
 
   const sendConfirmed = async () => {
     if (!pendingConfirmation) return
+    unlockVoice()
+    stopSpeaking()
     setIsLoading(true)
     setPendingConfirmation(null)
     const confirmUserMsg: Message = { id: Date.now().toString(), role: 'user', content: 'Yes, confirm.' }
@@ -292,8 +215,8 @@ export function AiChatWidget() {
           confirmed: true,
           confirmedToolCall: {
             toolCallId: pendingConfirmation.toolCallId,
-            toolName:   pendingConfirmation.toolName,
-            toolArgs:   pendingConfirmation.toolArgs,
+            toolName: pendingConfirmation.toolName,
+            toolArgs: pendingConfirmation.toolArgs,
           },
         },
         (chunk) => {
@@ -303,7 +226,7 @@ export function AiChatWidget() {
           speakResponse(fullText || 'Done!')
         },
         (error) => {
-          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: 'Something went wrong. Please try again.' } : m))
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: error?.message || 'Something went wrong. Please try again.' } : m))
         }
       )
     } catch (err: any) {
@@ -324,32 +247,6 @@ export function AiChatWidget() {
     e?.preventDefault()
     submitMessage(message)
   }
-
-  const startListening = React.useCallback(() => {
-    if (!recognition) {
-      alert('Speech recognition is not supported in your browser.')
-      return
-    }
-    setIsListening(true)
-    
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript
-      setMessage(transcript)
-      setIsListening(false)
-      setTimeout(() => submitMessage(transcript), 100)
-    }
-    
-    recognition.onerror = (event: any) => {
-      console.error('Speech error:', event.error)
-      setIsListening(false)
-      if (event.error === 'not-allowed') {
-        alert('Please allow microphone access.')
-      }
-    }
-    
-    recognition.onend = () => setIsListening(false)
-    recognition.start()
-  }, [recognition])
 
   const handleReset = () => {
     setConversationId(null)
@@ -373,7 +270,7 @@ export function AiChatWidget() {
       posX: position.x,
       posY: position.y
     }
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      ; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
@@ -389,7 +286,7 @@ export function AiChatWidget() {
 
   const handlePointerUp = (e: React.PointerEvent<HTMLElement>) => {
     setIsDragging(false)
-    ;(e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId)
+      ; (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId)
   }
 
   const toggleOpen = () => {
@@ -397,16 +294,16 @@ export function AiChatWidget() {
   }
 
   return (
-    <div 
+    <div
       className="fixed bottom-6 right-6 z-50 flex flex-col items-end"
       style={{ transform: `translate(${position.x}px, ${position.y}px)`, touchAction: 'none' }}
     >
       {/* Chat Window */}
       {isOpen && (
         <div className="mb-4 w-[380px] h-[550px] max-h-[calc(100vh-120px)] flex flex-col bg-zinc-950 border border-zinc-800/80 rounded-2xl shadow-2xl shadow-indigo-500/10 overflow-hidden transform transition-all duration-300 ease-out origin-bottom-right">
-          
+
           {/* Header (Draggable) */}
-          <div 
+          <div
             className="h-14 bg-zinc-900 border-b border-zinc-800/60 flex items-center justify-between px-4 shrink-0 cursor-move"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -422,14 +319,14 @@ export function AiChatWidget() {
               </div>
             </div>
             <div className="flex items-center gap-1 no-drag">
-              <button 
+              <button
                 onClick={handleReset}
                 className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors"
                 title="Start New Chat"
               >
                 <RefreshCcw className="h-3.5 w-3.5" />
               </button>
-              <button 
+              <button
                 onClick={() => setIsOpen(false)}
                 className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors"
               >
@@ -441,18 +338,18 @@ export function AiChatWidget() {
           {/* Messages Area */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth bg-zinc-950/80">
             {messages.map((msg) => (
-              <div 
-                key={msg.id} 
+              <div
+                key={msg.id}
                 className={cn(
                   "flex w-full",
                   msg.role === 'user' ? "justify-end" : "justify-start"
                 )}
               >
-                <div 
+                <div
                   className={cn(
                     "max-w-[85%] rounded-2xl px-4 py-2.5 shadow-sm",
-                    msg.role === 'user' 
-                      ? "bg-indigo-600 text-white rounded-br-sm" 
+                    msg.role === 'user'
+                      ? "bg-indigo-600 text-white rounded-br-sm"
                       : "bg-zinc-900 border border-zinc-800/60 text-zinc-300 rounded-bl-sm prose prose-sm prose-invert prose-p:leading-relaxed prose-pre:bg-zinc-950 prose-pre:border prose-pre:border-zinc-800 max-w-none"
                   )}
                 >
@@ -486,7 +383,7 @@ export function AiChatWidget() {
                 </button>
               </div>
             )}
-            
+
             {isLoading && (
               <div className="flex w-full justify-start">
                 <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-zinc-900 border border-zinc-800/60 text-zinc-400 rounded-bl-sm flex items-center gap-2">
@@ -504,30 +401,34 @@ export function AiChatWidget() {
               <input
                 type="text"
                 value={message}
-                onChange={(e) => setMessage(e.target.value.slice(0, 2000))}
+                onChange={(e) => {
+                  const val = e.target.value.slice(0, 2000)
+                  if (val.length > 0) stopSpeaking()
+                  setMessage(val)
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault()
                     handleSend(e)
                   }
                 }}
-                placeholder="Ask AXIMIND anything..."
+                placeholder={isTranscribing ? "Transcribing voice..." : "Ask AXIMIND anything..."}
                 className="w-full bg-transparent px-4 py-3.5 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
-                disabled={isLoading}
+                disabled={isLoading || isTranscribing}
               />
-              
+
               <div className="flex items-center gap-1 pr-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={startListening}
-                  disabled={isLoading}
+                  onClick={toggleListening}
+                  disabled={isLoading || isTranscribing}
                   className={cn(
-                    "h-8 w-8 flex items-center justify-center rounded-lg transition-colors shrink-0",
+                    "h-8 w-8 flex items-center justify-center rounded-lg transition-colors shrink-0 disabled:opacity-50",
                     isListening ? "bg-red-500 text-white animate-pulse" : "bg-indigo-500/20 text-indigo-400 hover:bg-indigo-500/30"
                   )}
-                  title="Voice Input"
+                  title={isListening ? "Stop Listening" : "Voice Input"}
                 >
-                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  {isTranscribing ? <Loader2 className="h-4 w-4 animate-spin" /> : isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                 </button>
                 <button
                   type="button"

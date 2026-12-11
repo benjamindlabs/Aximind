@@ -1,160 +1,244 @@
 'use client'
 
 import * as React from 'react'
-import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { 
-  Sparkles, 
-  Target, 
-  Key, 
-  Bot, 
-  BarChart3, 
-  Zap, 
-  Activity, 
-  Layers, 
-  Tablet 
-} from 'lucide-react'
 import { motion } from 'framer-motion'
 
+const CRM_MODULES = [
+  {
+    name: 'Contacts & Companies',
+    detail: 'Keep people, job titles, phone numbers, and linked company accounts organized with individual detail views.',
+  },
+  {
+    name: 'Inbound Leads',
+    detail: 'Filter leads by status and priority, or accept incoming leads directly from your website forms.',
+  },
+  {
+    name: 'Kanban Deal Pipeline',
+    detail: 'Drag deals across custom stages in board view, or switch to the list view to compare values and close dates.',
+  },
+  {
+    name: 'Tasks & Activity Log',
+    detail: 'Record calls, emails, and meetings alongside today and overdue tasks tied to contacts and deals.',
+  },
+  {
+    name: 'Pipeline Analytics',
+    detail: 'Inspect won deal totals, conversion rate, average deal size, and stage distribution over 7D, 30D, 90D, or 12M.',
+  },
+  {
+    name: 'CSV Import & Export',
+    detail: 'Auto-map CSV columns for contacts, leads, deals, or tasks, preview rows, and export clean records anytime.',
+  },
+]
+
+const ASSISTANT_PROMPTS = [
+  {
+    id: 'deals',
+    label: 'Check open deals',
+    prompt: 'How many open deals do I have right now?',
+    tool: 'get_deals({ status: "open" })',
+    requiresConfirm: false,
+    reply: 'Reads live deals from your workspace, sums total open pipeline value, and answers in text and optional voice.',
+  },
+  {
+    id: 'create',
+    label: 'Create with confirmation',
+    prompt: 'Create a contact named Sarah Johnson',
+    tool: 'create_contact({ first_name: "Sarah", last_name: "Johnson" })',
+    requiresConfirm: true,
+    reply: 'Pauses and asks you to click Confirm before writing the new contact to your workspace database.',
+  },
+  {
+    id: 'memory',
+    label: 'Recall client notes',
+    prompt: 'Remember that Acme Corp prefers email updates on Fridays',
+    tool: 'remember_fact({ key: "acme_corp_preference", value: "..." })',
+    requiresConfirm: false,
+    reply: 'Saves persistent workspace memory so future chat sessions can recall account preferences on demand.',
+  },
+]
+
 export default function Features() {
-  const features = [
-    {
-      icon: Target,
-      title: 'Automatic Lead Capture',
-      description: 'Sync leads automatically using our secure public API endpoint. Validates emails, stores consent metrics, and updates existing entries seamlessly.',
-    },
-    {
-      icon: Key,
-      title: 'API Key Management',
-      description: 'Create and revoke API access tokens instantly in your Settings panel. Securely authenticate external hooks and tools in one click.',
-    },
-    {
-      icon: Bot,
-      title: 'Context-Aware AI Assistant',
-      description: 'A fine-tuned assistant widget loaded with your contacts, deals, and notes. Ask questions, draft follow-up emails, and generate summaries.',
-    },
-    {
-      icon: BarChart3,
-      title: 'Advanced Pipeline Analytics',
-      description: 'Analyze deals, conversion rates, and revenue projections using interactive charts. Identify pipeline bottlenecks before they happen.',
-    },
-    {
-      icon: Zap,
-      title: 'Smart Automations & Tasks',
-      description: 'Trigger immediate alerts on Slack, schedule task reminders, and update lead stages dynamically when events occur.',
-    },
-    {
-      icon: Activity,
-      title: 'Moesif API Monitoring',
-      description: 'Rest easy with active API monitoring. Track lead insertion logs, inspect request latencies, and troubleshoot integrations instantly.',
-    },
-    {
-      icon: Layers,
-      title: 'PostHog Telemetry Support',
-      description: 'Built-in tracking records lead origin, conversions, and user actions. Fine-tune your sales funnel with raw behavior statistics.',
-    },
-    {
-      icon: Tablet,
-      title: 'Ultra-Responsive Console',
-      description: 'Manage companies, contacts, and tasks on any mobile screen or tablet. Beautiful layout designed for modern on-the-go teams.',
-    },
-  ]
-
-  const containerVariants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: 0.08,
-      },
-    },
-  } as const
-
-  const cardVariants = {
-    hidden: { opacity: 0, y: 30 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { type: 'spring', stiffness: 70, damping: 14 },
-    },
-  } as const
+  const [activePromptId, setActivePromptId] = React.useState(ASSISTANT_PROMPTS[0].id)
+  const activePrompt = ASSISTANT_PROMPTS.find((item) => item.id === activePromptId) || ASSISTANT_PROMPTS[0]
 
   return (
-    <section id="features" className="py-20 lg:py-28 bg-zinc-950/80 relative">
-      {/* Decorative center glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-indigo-600/5 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
-        {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-16 lg:mb-20">
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 0.5 }}
-            className="flex justify-center mb-4"
-          >
-            <Badge variant="indigo" className="py-1 px-4 gap-1.5 text-xs font-semibold tracking-wider">
-              <Sparkles className="h-3.5 w-3.5 text-indigo-400 animate-pulse" />
-              FEATURES
-            </Badge>
-          </motion.div>
-
-          <motion.h2
-            initial={{ opacity: 0, y: 15 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 0.5, delay: 0.1 }}
-            className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-tight"
-          >
-            Everything You Need to Close Deals
-          </motion.h2>
-
-          <motion.p
-            initial={{ opacity: 0, y: 15 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 0.5, delay: 0.2 }}
-            className="mt-4 text-base sm:text-lg text-zinc-400 leading-relaxed"
-          >
-            AI-powered tools designed to help your sales team work smarter, not harder.
-          </motion.p>
-        </div>
-
-        {/* Feature Cards Grid */}
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-100px" }}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
-        >
-          {features.map((feature, idx) => (
+    <>
+      {/* Band 1: Warm Stone Asymmetric Workspace Overview */}
+      <section id="workspace" className="py-16 sm:py-20 lg:py-24 bg-[#EFECE4] border-b border-[#E2DED3]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+            {/* Left Image Column */}
             <motion.div
-              key={idx}
-              variants={cardVariants}
-              whileHover={{ y: -8, scale: 1.02 }}
-              className="flex h-full"
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-80px' }}
+              transition={{ duration: 0.45 }}
+              className="lg:col-span-5 space-y-4 lg:sticky lg:top-24"
             >
-              <Card className="border border-zinc-800 bg-zinc-900/20 hover:bg-zinc-900/40 hover:border-indigo-500/50 shadow-xs hover:shadow-indigo-500/10 rounded-xl flex flex-col justify-between h-full group">
-                <CardHeader className="p-6">
-                  {/* Icon */}
-                  <div className="h-10 w-10 rounded-xl bg-zinc-800/40 border border-zinc-800/80 flex items-center justify-center text-zinc-300 group-hover:text-indigo-400 group-hover:border-indigo-500/30 transition-all duration-300">
-                    <feature.icon className="h-5 w-5" />
-                  </div>
-                  <CardTitle className="mt-4 text-lg font-bold text-zinc-100 group-hover:text-white transition-colors duration-200">
-                    {feature.title}
-                  </CardTitle>
-                  <CardDescription className="mt-2 text-sm text-zinc-400 leading-relaxed group-hover:text-zinc-300 transition-colors duration-200">
-                    {feature.description}
-                  </CardDescription>
-                </CardHeader>
-              </Card>
+              <figure className="rounded-2xl overflow-hidden border border-[#D4CFC2] bg-white">
+                <div className="aspect-[16/10] w-full overflow-hidden bg-[#E5E0D5]">
+                  <img
+                    src="/images/pipeline-desk.jpg"
+                    alt="Laptop, open planner, brass pen, and coffee cup on a sunlit oak and travertine desk"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <figcaption className="p-5 bg-white border-t border-[#E2DED3]">
+                  <p className="text-sm font-semibold text-[#14221E]">
+                    Workspace-scoped data isolation
+                  </p>
+                  <p className="text-sm text-[#33453F] mt-1 leading-relaxed">
+                    Every contact, lead, deal, task, and activity belongs to your team workspace with role-based permissions for Owners, Admins, Members, and Viewers.
+                  </p>
+                </figcaption>
+              </figure>
             </motion.div>
-          ))}
-        </motion.div>
 
-      </div>
-    </section>
+            {/* Right Typographic Module Ledger */}
+            <div className="lg:col-span-7 space-y-8">
+              <div className="space-y-3 max-w-2xl">
+                <p className="text-sm font-semibold text-[#9E3919]">Inside the CRM</p>
+                <h2 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-medium text-[#14221E] leading-[1.15] tracking-tight">
+                  One place for every customer record and deal stage.
+                </h2>
+                <p className="text-base text-[#33453F] leading-relaxed">
+                  Instead of jumping between spreadsheets, task lists, and chat threads, each record links directly to its contacts, company, tasks, and logged interactions.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-6 pt-2">
+                {CRM_MODULES.map((mod) => (
+                  <div
+                    key={mod.name}
+                    className="pt-4 border-t border-[#CFC9BA]"
+                  >
+                    <h3 className="text-base font-bold text-[#14221E]">
+                      {mod.name}
+                    </h3>
+                    <p className="text-sm text-[#33453F] mt-1.5 leading-relaxed">
+                      {mod.detail}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Band 2: Deep Forest Contrast Section for Voice & Text CRM Assistant */}
+      <section id="assistant" className="py-16 sm:py-20 lg:py-24 bg-[#14221E] text-[#F7F6F2]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+            {/* Interactive Assistant Walkthrough */}
+            <div className="lg:col-span-7 space-y-7">
+              <div className="space-y-3 max-w-2xl">
+                <p className="text-sm font-semibold text-[#E07A57]">Voice &amp; Text Assistant</p>
+                <h2 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-medium text-[#F7F6F2] leading-[1.15] tracking-tight">
+                  Ask questions by voice or keyboard, and approve every edit before it saves.
+                </h2>
+                <p className="text-base text-[#D6DFDA] leading-relaxed">
+                  Available as a full workspace page or a floating widget on every screen. It reads your live CRM records, speaks answers aloud when voice is enabled, and prompts you to confirm before creating or updating anything.
+                </p>
+              </div>
+
+              {/* Interactive Prompt Switcher */}
+              <div className="space-y-4">
+                <div
+                  role="tablist"
+                  aria-label="Assistant example prompts"
+                  className="flex flex-wrap gap-2.5"
+                >
+                  {ASSISTANT_PROMPTS.map((item) => {
+                    const isSelected = item.id === activePromptId
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => setActivePromptId(item.id)}
+                        className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E07A57] ${
+                          isSelected
+                            ? 'bg-[#B04320] text-white'
+                            : 'bg-[#1D302B] text-[#D6DFDA] border border-[#2C453E] hover:bg-[#253D36]'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div
+                  role="tabpanel"
+                  className="rounded-xl bg-[#0E1815] border border-[#294039] p-5 sm:p-6 space-y-4"
+                >
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#E07A57]">
+                      Spoken or typed prompt
+                    </p>
+                    <p className="text-base sm:text-lg font-medium text-[#F7F6F2] mt-1">
+                      &ldquo;{activePrompt.prompt}&rdquo;
+                    </p>
+                  </div>
+
+                  <div className="pt-3 border-t border-[#223630] grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#D6DFDA]">
+                        CRM Tool Executed
+                      </p>
+                      <code className="block mt-1.5 text-xs sm:text-sm font-[family-name:var(--font-code)] text-[#F7F6F2] bg-[#172622] px-3 py-2 rounded-md border border-[#294039] overflow-x-auto">
+                        {activePrompt.tool}
+                      </code>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#D6DFDA]">
+                        Safeguard &amp; Output
+                      </p>
+                      <p className="text-sm text-[#D6DFDA] mt-1.5 leading-relaxed">
+                        {activePrompt.reply}
+                      </p>
+                      {activePrompt.requiresConfirm && (
+                        <p className="text-xs font-semibold text-[#E07A57] mt-2">
+                          Requires explicit Confirm click before execution
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Editorial Voice Portrait */}
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-80px' }}
+              transition={{ duration: 0.45 }}
+              className="lg:col-span-5"
+            >
+              <figure className="rounded-2xl overflow-hidden border border-[#2C453E] bg-[#1A2B26]">
+                <div className="aspect-[4/3] w-full overflow-hidden bg-[#1D302B]">
+                  <img
+                    src="/images/voice-collaboration.jpg"
+                    alt="Account executive speaking naturally at a sunlit timber desk with a laptop"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <figcaption className="p-5 border-t border-[#2C453E]">
+                  <p className="text-sm font-semibold text-[#F7F6F2]">
+                    Built-in voice input and spoken replies
+                  </p>
+                  <p className="text-sm text-[#D6DFDA] mt-1 leading-relaxed">
+                    Uses browser speech recognition with automatic Whisper transcription fallback so voice queries work across desktop browsers.
+                  </p>
+                </figcaption>
+              </figure>
+            </motion.div>
+          </div>
+        </div>
+      </section>
+    </>
   )
 }

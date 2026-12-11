@@ -2,6 +2,17 @@ import { createClient } from '@/lib/supabase/server'
 import { z } from 'zod'
 import { checkTriggers } from '@/lib/automation/engine'
 
+function parsePositiveInt(value: unknown, fallback: number): number {
+  const num = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(num) && num > 0 ? Math.min(Math.floor(num), 100) : fallback
+}
+
+function parseOptionalNumber(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return null
+  const num = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(num) ? num : null
+}
+
 // Get workspace ID helper
 async function getWorkspaceId(): Promise<string | null> {
   const supabase = await createClient()
@@ -23,7 +34,7 @@ async function getWorkspaceId(): Promise<string | null> {
 export async function getContacts(args: {
   status?: string
   search?: string
-  limit?: number
+  limit?: number | string
 }) {
   const supabase = await createClient()
   const workspaceId = await getWorkspaceId()
@@ -33,7 +44,7 @@ export async function getContacts(args: {
     .from('contacts')
     .select('id, first_name, last_name, email, phone, job_title, status, source, created_at')
     .eq('workspace_id', workspaceId)
-    .limit(args.limit || 20)
+    .limit(parsePositiveInt(args.limit, 20))
 
   if (args.status) query = query.eq('status', args.status)
   if (args.search) query = query.or(`first_name.ilike.%${args.search}%,last_name.ilike.%${args.search}%,email.ilike.%${args.search}%`)
@@ -47,7 +58,7 @@ export async function getLeads(args: {
   status?: string
   priority?: string
   search?: string
-  limit?: number
+  limit?: number | string
 }) {
   const supabase = await createClient()
   const workspaceId = await getWorkspaceId()
@@ -57,7 +68,7 @@ export async function getLeads(args: {
     .from('leads')
     .select('id, title, status, priority, estimated_value, source, created_at')
     .eq('workspace_id', workspaceId)
-    .limit(args.limit || 20)
+    .limit(parsePositiveInt(args.limit, 20))
 
   if (args.status) query = query.eq('status', args.status)
   if (args.priority) query = query.eq('priority', args.priority)
@@ -72,7 +83,7 @@ export async function getDeals(args: {
   status?: string
   stage_id?: string
   search?: string
-  limit?: number
+  limit?: number | string
 }) {
   const supabase = await createClient()
   const workspaceId = await getWorkspaceId()
@@ -82,7 +93,7 @@ export async function getDeals(args: {
     .from('deals')
     .select('id, title, value, currency, status, probability, expected_close_date, created_at')
     .eq('workspace_id', workspaceId)
-    .limit(args.limit || 20)
+    .limit(parsePositiveInt(args.limit, 20))
 
   if (args.status) query = query.eq('status', args.status)
   if (args.search) query = query.ilike('title', `%${args.search}%`)
@@ -99,7 +110,7 @@ export async function getTasks(args: {
   priority?: string
   due_today?: boolean
   overdue?: boolean
-  limit?: number
+  limit?: number | string
 }) {
   const supabase = await createClient()
   const workspaceId = await getWorkspaceId()
@@ -109,7 +120,7 @@ export async function getTasks(args: {
     .from('tasks')
     .select('id, title, status, priority, due_date, created_at')
     .eq('workspace_id', workspaceId)
-    .limit(args.limit || 20)
+    .limit(parsePositiveInt(args.limit, 20))
 
   if (args.status) query = query.eq('status', args.status)
   if (args.priority) query = query.eq('priority', args.priority)
@@ -131,7 +142,7 @@ export async function getTasks(args: {
 
 export async function getActivities(args: {
   type?: string
-  limit?: number
+  limit?: number | string
 }) {
   const supabase = await createClient()
   const workspaceId = await getWorkspaceId()
@@ -146,7 +157,7 @@ export async function getActivities(args: {
     `)
     .eq('workspace_id', workspaceId)
     .order('occurred_at', { ascending: false })
-    .limit(args.limit || 10)
+    .limit(parsePositiveInt(args.limit, 10))
 
   if (args.type) query = query.eq('type', args.type)
 
@@ -255,7 +266,7 @@ export async function createContact(args: { first_name: string; last_name?: stri
   try {
     const { data, error } = await supabase.from('contacts').insert({ workspace_id: workspaceId, first_name: args.first_name, last_name: args.last_name || null, email: args.email || null, phone: args.phone || null, job_title: args.job_title || null, status: args.status || 'active', source: args.source || 'manual', created_by: user.id }).select('id, first_name, last_name, email').single()
     if (error) throw error
-    
+
     // 🔁 Trigger automation for contact_created
     try {
       await checkTriggers('contact_created', { contact_id: data.id, first_name: args.first_name, last_name: args.last_name })
@@ -267,7 +278,7 @@ export async function createContact(args: { first_name: string; last_name?: stri
   } catch (error: any) { return { error: error.message } }
 }
 
-export async function createLead(args: { title: string; description?: string; status?: string; priority?: string; source?: string; estimated_value?: number }) {
+export async function createLead(args: { title: string; description?: string; status?: string; priority?: string; source?: string; estimated_value?: number | string }) {
   args.title = args.title?.trim().substring(0, 255) || '';
   if (!args.title) return { error: 'title is required and cannot be empty' };
   if (args.description) args.description = args.description.trim().substring(0, 2000);
@@ -275,13 +286,14 @@ export async function createLead(args: { title: string; description?: string; st
   if (args.priority) args.priority = args.priority.trim().substring(0, 255);
   if (args.source) args.source = args.source.trim().substring(0, 255);
 
+  const estimatedValue = parseOptionalNumber(args.estimated_value)
   const supabase = await createClient()
   const workspaceId = await getWorkspaceId()
   if (!workspaceId) return { error: 'No workspace found' }
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
   try {
-    const { data, error } = await supabase.from('leads').insert({ workspace_id: workspaceId, title: args.title, description: args.description || null, status: args.status || 'new', priority: args.priority || 'medium', source: args.source || 'manual', estimated_value: args.estimated_value || null, created_by: user.id }).select('id, title, status, priority').single()
+    const { data, error } = await supabase.from('leads').insert({ workspace_id: workspaceId, title: args.title, description: args.description || null, status: args.status || 'new', priority: args.priority || 'medium', source: args.source || 'manual', estimated_value: estimatedValue, created_by: user.id }).select('id, title, status, priority').single()
     if (error) throw error
 
     // 🔁 SIMPLE DIRECT AUTOMATION - No queue, no Redis
@@ -315,7 +327,7 @@ export async function createTask(args: { title: string; description?: string; pr
   } catch (error: any) { return { error: error.message } }
 }
 
-export async function createActivity(args: { type: string; title: string; description?: string; outcome?: string; duration_minutes?: number }) {
+export async function createActivity(args: { type: string; title: string; description?: string; outcome?: string; duration_minutes?: number | string }) {
   args.type = args.type?.trim().substring(0, 255) || '';
   args.title = args.title?.trim().substring(0, 255) || '';
   if (!args.type) return { error: 'type is required and cannot be empty' };
@@ -323,13 +335,14 @@ export async function createActivity(args: { type: string; title: string; descri
   if (args.description) args.description = args.description.trim().substring(0, 2000);
   if (args.outcome) args.outcome = args.outcome.trim().substring(0, 255);
 
+  const durationMinutes = parseOptionalNumber(args.duration_minutes)
   const supabase = await createClient()
   const workspaceId = await getWorkspaceId()
   if (!workspaceId) return { error: 'No workspace found' }
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
   try {
-    const { data, error } = await supabase.from('activities').insert({ workspace_id: workspaceId, type: args.type, title: args.title, description: args.description || null, outcome: args.outcome || null, duration_minutes: args.duration_minutes || null, occurred_at: new Date().toISOString(), created_by: user.id }).select('id, type, title').single()
+    const { data, error } = await supabase.from('activities').insert({ workspace_id: workspaceId, type: args.type, title: args.title, description: args.description || null, outcome: args.outcome || null, duration_minutes: durationMinutes !== null ? Math.round(durationMinutes) : null, occurred_at: new Date().toISOString(), created_by: user.id }).select('id, type, title').single()
     if (error) throw error
     return { success: true, activity: data, message: 'Activity logged successfully' }
   } catch (error: any) { return { error: error.message } }
@@ -349,11 +362,11 @@ export async function updateDealStage(args: { deal_title: string; stage_name: st
   try {
     const { data: deal } = await supabase.from('deals').select('id, title').eq('workspace_id', workspaceId).ilike('title', `%${args.deal_title}%`).limit(1).single()
     if (!deal) return { error: `Deal "${args.deal_title}" not found` }
-    const { data: stage } = await supabase.from('pipeline_stages').select('id').ilike('name', `%${args.stage_name}%`).limit(1).single()
+    const { data: stage } = await supabase.from('pipeline_stages').select('id').eq('workspace_id', workspaceId).ilike('name', `%${args.stage_name}%`).limit(1).single()
     if (!stage) return { error: `Stage "${args.stage_name}" not found` }
     await supabase.from('deals').update({ stage_id: stage.id, updated_at: new Date().toISOString() }).eq('id', deal.id)
     await supabase.from('activities').insert({ workspace_id: workspaceId, type: 'stage_change', title: `Deal moved to ${args.stage_name}`, description: `Deal "${deal.title}" was moved to ${args.stage_name}`, occurred_at: new Date().toISOString(), created_by: user.id })
-    
+
     // 🔁 Trigger automation for deal_stage_changed
     try {
       await checkTriggers('deal_stage_changed', { deal_id: deal.id, deal_title: deal.title, stage_name: args.stage_name })
@@ -376,7 +389,7 @@ export async function markTaskComplete(args: { task_title: string }) {
     const { data: task } = await supabase.from('tasks').select('id, title').eq('workspace_id', workspaceId).ilike('title', `%${args.task_title}%`).limit(1).single()
     if (!task) return { error: `Task "${args.task_title}" not found` }
     await supabase.from('tasks').update({ status: 'completed', completed_at: new Date().toISOString() }).eq('id', task.id)
-    
+
     // 🔁 Trigger automation for task_completed
     try {
       await checkTriggers('task_completed', { task_id: task.id, task_title: task.title })
@@ -416,18 +429,32 @@ export async function rememberFact(args: {
   if (!workspaceId) return { error: 'No workspace found' }
 
   try {
-    const { data, error } = await supabase
+    const now = new Date().toISOString()
+    const { data: existing } = await supabase
       .from('ai_memory')
-      .upsert({
-        workspace_id: workspaceId,
-        key: args.key,
-        value: args.value,
-        updated_at: new Date().toISOString(),
-      })
-      .select()
-      .single()
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('key', args.key)
+      .maybeSingle()
 
-    if (error) throw error
+    if (existing?.id) {
+      const { error } = await supabase
+        .from('ai_memory')
+        .update({ value: args.value, updated_at: now })
+        .eq('id', existing.id)
+      if (error) throw error
+    } else {
+      const { error } = await supabase
+        .from('ai_memory')
+        .insert({
+          workspace_id: workspaceId,
+          key: args.key,
+          value: args.value,
+          updated_at: now,
+        })
+      if (error) throw error
+    }
+
     return { success: true, message: `I'll remember that: ${args.key} = ${args.value}` }
   } catch (error: any) {
     return { error: error.message }
@@ -436,7 +463,7 @@ export async function rememberFact(args: {
 
 export async function recallFacts(args: {
   search?: string
-  limit?: number
+  limit?: number | string
 }) {
   const supabase = await createClient()
   const workspaceId = await getWorkspaceId()
@@ -448,7 +475,7 @@ export async function recallFacts(args: {
       .select('key, value, updated_at')
       .eq('workspace_id', workspaceId)
       .order('updated_at', { ascending: false })
-      .limit(args.limit || 20)
+      .limit(parsePositiveInt(args.limit, 20))
 
     if (args.search) {
       query = query.or(`key.ilike.%${args.search}%,value.ilike.%${args.search}%`)
@@ -500,7 +527,7 @@ export const toolDefinitions: Groq.Chat.ChatCompletionTool[] = [
         properties: {
           status: { type: 'string', description: 'Filter by contact status: active, inactive, blocked' },
           search: { type: 'string', description: 'Search by name or email' },
-          limit: { type: 'string', description: 'Maximum number of results (default 20)' }
+          limit: { type: 'integer', description: 'Maximum number of results (default 20)' }
         }
       }
     }
@@ -516,7 +543,7 @@ export const toolDefinitions: Groq.Chat.ChatCompletionTool[] = [
           status: { type: 'string', description: 'Filter by lead status: new, contacted, qualified, unqualified, converted, lost' },
           priority: { type: 'string', description: 'Filter by priority: low, medium, high' },
           search: { type: 'string', description: 'Search by title' },
-          limit: { type: 'string', description: 'Maximum number of results' }
+          limit: { type: 'integer', description: 'Maximum number of results' }
         }
       }
     }
@@ -524,14 +551,14 @@ export const toolDefinitions: Groq.Chat.ChatCompletionTool[] = [
   {
     type: 'function',
     function: {
-      name: 'get_deals', 
+      name: 'get_deals',
       description: 'Fetch deals from the CRM. Use this for questions about deals, pipeline value, or deal status.',
       parameters: {
         type: 'object',
         properties: {
           status: { type: 'string', description: 'Filter by deal status: open, won, lost, on_hold' },
           search: { type: 'string', description: 'Search by title' },
-          limit: { type: 'string', description: 'Maximum number of results' }
+          limit: { type: 'integer', description: 'Maximum number of results' }
         }
       }
     }
@@ -548,7 +575,7 @@ export const toolDefinitions: Groq.Chat.ChatCompletionTool[] = [
           priority: { type: 'string', description: 'Filter by priority: low, medium, high, urgent' },
           due_today: { type: 'boolean', description: 'Only return tasks due today' },
           overdue: { type: 'boolean', description: 'Only return overdue tasks' },
-          limit: { type: 'string', description: 'Maximum number of results' }
+          limit: { type: 'integer', description: 'Maximum number of results' }
         }
       }
     }
@@ -562,7 +589,7 @@ export const toolDefinitions: Groq.Chat.ChatCompletionTool[] = [
         type: 'object',
         properties: {
           type: { type: 'string', description: 'Filter by activity type: call, email, meeting, note, task' },
-          limit: { type: 'string', description: 'Maximum number of results' }
+          limit: { type: 'integer', description: 'Maximum number of results' }
         }
       }
     }
@@ -598,7 +625,7 @@ export const toolDefinitions: Groq.Chat.ChatCompletionTool[] = [
   },
   {
     type: 'function',
-    function: { name: 'create_lead', description: 'Create a new lead in the CRM', parameters: { type: 'object', properties: { title: { type: 'string' }, description: { type: 'string' }, status: { type: 'string' }, priority: { type: 'string' }, source: { type: 'string' }, estimated_value: { type: 'string' } }, required: ['title'] } }
+    function: { name: 'create_lead', description: 'Create a new lead in the CRM', parameters: { type: 'object', properties: { title: { type: 'string' }, description: { type: 'string' }, status: { type: 'string' }, priority: { type: 'string' }, source: { type: 'string' }, estimated_value: { type: 'number' } }, required: ['title'] } }
   },
   {
     type: 'function',
@@ -606,7 +633,7 @@ export const toolDefinitions: Groq.Chat.ChatCompletionTool[] = [
   },
   {
     type: 'function',
-    function: { name: 'create_activity', description: 'Log an activity in the CRM', parameters: { type: 'object', properties: { type: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, outcome: { type: 'string' }, duration_minutes: { type: 'string' } }, required: ['type', 'title'] } }
+    function: { name: 'create_activity', description: 'Log an activity in the CRM', parameters: { type: 'object', properties: { type: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, outcome: { type: 'string' }, duration_minutes: { type: 'integer' } }, required: ['type', 'title'] } }
   },
   {
     type: 'function',
@@ -644,7 +671,7 @@ export const toolDefinitions: Groq.Chat.ChatCompletionTool[] = [
         type: 'object',
         properties: {
           search: { type: 'string', description: 'Optional search term to filter memories by key or value' },
-          limit: { type: 'string', description: 'Maximum number of memories to return (default 20)' },
+          limit: { type: 'integer', description: 'Maximum number of memories to return (default 20)' },
         },
       },
     },

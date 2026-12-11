@@ -20,6 +20,7 @@ const PROTECTED_PREFIXES = [
   '/activities',
   '/automations',
   '/ai-assistant',
+  '/import-export',
 ]
 
 export async function updateSession(request: NextRequest) {
@@ -113,4 +114,4 @@ export async function updateSession(request: NextRequest) {
     }
 
     return supabaseResponse
-}
+}

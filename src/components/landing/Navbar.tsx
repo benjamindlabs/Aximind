@@ -3,10 +3,14 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Sparkles, Menu, X, ArrowRight } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { Menu, X } from 'lucide-react'
+
+const navLinks = [
+  { name: 'Workspace', href: '#workspace' },
+  { name: 'Voice Assistant', href: '#assistant' },
+  { name: 'Workflow', href: '#workflow' },
+  { name: 'Integrations', href: '#capture' },
+]
 
 export default function Navbar() {
   const [scrolled, setScrolled] = React.useState(false)
@@ -15,238 +19,214 @@ export default function Navbar() {
   const [loading, setLoading] = React.useState(true)
 
   React.useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 20)
-    }
-    window.addEventListener('scroll', handleScroll)
+    const handleScroll = () => setScrolled(window.scrollY > 16)
+    window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
   React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
+  React.useEffect(() => {
     const supabase = createClient()
-    
-    // Check initial session
     const getInitialSession = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession()
         setUser(session?.user || null)
       } catch (err) {
-        console.error('Navbar: Error checking user session:', err)
+        console.error('Navbar session check error:', err)
       } finally {
         setLoading(false)
       }
     }
     getInitialSession()
 
-    // Listen to changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user || null)
       setLoading(false)
     })
 
-    return () => {
-      subscription.unsubscribe()
-    }
+    return () => subscription.unsubscribe()
   }, [])
-
-  const navLinks = [
-    { name: 'Features', href: '#features' },
-    { name: 'How It Works', href: '#how-it-works' },
-    { name: 'Integrations', href: '#integrations' },
-  ]
 
   const handleScrollTo = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     e.preventDefault()
     setMobileMenuOpen(false)
     const element = document.querySelector(href)
     if (element) {
-      const topOffset = 80 // navbar height offset
+      const topOffset = 84
       const elementPosition = element.getBoundingClientRect().top
       const offsetPosition = elementPosition + window.pageYOffset - topOffset
-      window.scrollTo({
-        top: offsetPosition,
-        behavior: 'smooth'
-      })
+      window.scrollTo({ top: offsetPosition, behavior: 'smooth' })
     }
   }
 
   return (
     <>
-      <motion.nav
-        initial={{ y: -20, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.5 }}
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 border-b ${
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-[#14221E] focus:text-[#F7F6F2] focus:text-sm focus:font-semibold"
+      >
+        Skip to content
+      </a>
+
+      <header
+        className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-200 border-b ${
           scrolled
-            ? 'bg-zinc-950/70 border-zinc-800/60 backdrop-blur-xl py-3.5 shadow-lg shadow-zinc-950/20'
-            : 'bg-transparent border-transparent py-5'
+            ? 'bg-[#F7F6F2]/95 border-[#E2DED3] backdrop-blur-sm'
+            : 'bg-[#F7F6F2]/85 border-transparent'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-12">
-            
-            {/* Logo */}
-            <Link href="/" className="flex items-center gap-2.5 group">
-              <div className="flex items-center justify-center h-9 w-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-650 bg-gradient-to-tr from-indigo-600 to-violet-600 shadow-md shadow-indigo-500/20 group-hover:scale-105 transition-transform duration-200">
-                <Sparkles className="h-4.5 w-4.5 text-white" />
-              </div>
-              <span className="text-xl font-bold tracking-wider uppercase text-white">
-                AXI<span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">MIND</span>
+          <div className="flex items-center justify-between h-16 sm:h-18">
+            {/* Architectural Wordmark */}
+            <Link
+              href="/"
+              className="inline-flex items-center gap-3 min-h-[44px] pr-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B04320]"
+            >
+              <span
+                aria-hidden="true"
+                className="inline-flex items-center justify-center h-8 w-8 rounded-md bg-[#14221E] text-[#F7F6F2] font-[family-name:var(--font-display)] text-lg font-semibold tracking-tight relative"
+              >
+                A
+                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-xs bg-[#B04320]" />
               </span>
-              <Badge variant="indigo" className="text-[10px] py-0 px-1.5 font-bold uppercase tracking-wider">AI</Badge>
+              <span className="text-base font-bold tracking-[0.16em] uppercase text-[#14221E]">
+                AXIMIND
+              </span>
             </Link>
 
-            {/* Desktop Navigation Links */}
-            <div className="hidden md:flex items-center gap-8">
+            {/* Desktop Nav */}
+            <nav aria-label="Primary" className="hidden lg:flex items-center gap-2">
               {navLinks.map((link) => (
                 <a
                   key={link.name}
                   href={link.href}
                   onClick={(e) => handleScrollTo(e, link.href)}
-                  className="text-sm font-medium text-zinc-400 hover:text-white transition-colors duration-200"
+                  className="px-3.5 py-2.5 min-h-[44px] inline-flex items-center text-sm font-medium text-[#33453F] hover:text-[#14221E] rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B04320]"
                 >
                   {link.name}
                 </a>
               ))}
-            </div>
+            </nav>
 
-            {/* Desktop CTAs */}
-            <div className="hidden md:flex items-center gap-4">
+            {/* Desktop Actions */}
+            <div className="hidden lg:flex items-center gap-3">
               {!loading && user ? (
-                <>
-                  <Link href="/dashboard">
-                    <Button variant="ghost" className="text-sm font-semibold">
-                      Dashboard
-                    </Button>
-                  </Link>
-                  <Link href="/dashboard">
-                    <Button variant="default" className="text-sm font-semibold group flex items-center gap-1.5">
-                      Go to Console
-                      <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform duration-200" />
-                    </Button>
-                  </Link>
-                </>
+                <Link
+                  href="/dashboard"
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-[#B04320] hover:bg-[#9E3919] text-white text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14221E]"
+                >
+                  Open Dashboard
+                </Link>
               ) : (
                 <>
-                  <Link href="/login">
-                    <Button variant="ghost" className="text-sm font-semibold">
-                      Sign In
-                    </Button>
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg text-sm font-semibold text-[#14221E] hover:bg-[#EFECE4] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B04320]"
+                  >
+                    Sign In
                   </Link>
-                  <Link href="/signup">
-                    <Button variant="default" className="text-sm font-semibold group flex items-center gap-1.5">
-                      Get Started
-                      <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform duration-200" />
-                    </Button>
+                  <Link
+                    href="/signup"
+                    className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-lg bg-[#B04320] hover:bg-[#9E3919] text-white text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14221E]"
+                  >
+                    Create Free Workspace
                   </Link>
                 </>
               )}
             </div>
 
-            {/* Mobile Hamburger Icon */}
-            <div className="flex md:hidden">
+            {/* Mobile Menu Button (labelled per antislop-layoutmobile) */}
+            <div className="flex lg:hidden">
               <button
+                type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="p-2 -mr-2 text-zinc-400 hover:text-white hover:bg-zinc-900 rounded-lg transition-colors duration-200"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="mobile-nav-drawer"
+                className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-lg border border-[#D4CFC2] bg-white text-sm font-semibold text-[#14221E] hover:bg-[#EFECE4] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B04320]"
               >
-                <Menu className="h-6 w-6" />
+                <Menu className="h-4 w-4" aria-hidden="true" />
+                <span>Menu</span>
               </button>
             </div>
-
           </div>
         </div>
-      </motion.nav>
+      </header>
 
-      {/* Mobile Slider Menu */}
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <>
-            {/* Backdrop Overlay */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.6 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setMobileMenuOpen(false)}
-              className="fixed inset-0 bg-black z-50"
-            />
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu" id="mobile-nav-drawer">
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 bg-[#14221E]/55"
+          />
+          <div className="fixed inset-y-0 right-0 w-full max-w-xs bg-[#F7F6F2] border-l border-[#E2DED3] p-6 flex flex-col justify-between shadow-2xl">
+            <div>
+              <div className="flex items-center justify-between pb-5 border-b border-[#E2DED3]">
+                <span className="text-base font-bold tracking-[0.16em] uppercase text-[#14221E]">
+                  AXIMIND
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="inline-flex items-center justify-center h-11 w-11 rounded-lg border border-[#D4CFC2] bg-white text-[#14221E] hover:bg-[#EFECE4] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B04320]"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
 
-            {/* Drawer */}
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed inset-y-0 right-0 w-80 bg-zinc-950 border-l border-zinc-900 z-50 p-6 flex flex-col justify-between"
-            >
-              <div>
-                {/* Header inside drawer */}
-                <div className="flex items-center justify-between pb-6 border-b border-zinc-900">
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-indigo-650 bg-gradient-to-tr from-indigo-600 to-violet-600">
-                      <Sparkles className="h-4 w-4 text-white" />
-                    </div>
-                    <span className="text-md font-bold tracking-wider uppercase text-white">AXIMIND</span>
-                  </div>
-                  <button
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="p-1.5 -mr-1 text-zinc-400 hover:text-white hover:bg-zinc-900 rounded-lg transition-colors"
+              <nav className="mt-6 flex flex-col gap-2" aria-label="Mobile">
+                {navLinks.map((link) => (
+                  <a
+                    key={link.name}
+                    href={link.href}
+                    onClick={(e) => handleScrollTo(e, link.href)}
+                    className="min-h-[44px] px-3 flex items-center rounded-lg text-base font-semibold text-[#14221E] hover:bg-[#EFECE4] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B04320]"
                   >
-                    <X className="h-5.5 w-5.5" />
-                  </button>
-                </div>
+                    {link.name}
+                  </a>
+                ))}
+              </nav>
+            </div>
 
-                {/* Mobile Links */}
-                <div className="mt-8 flex flex-col gap-5">
-                  {navLinks.map((link) => (
-                    <a
-                      key={link.name}
-                      href={link.href}
-                      onClick={(e) => handleScrollTo(e, link.href)}
-                      className="text-base font-semibold text-zinc-300 hover:text-white hover:translate-x-1 transition-all duration-200"
-                    >
-                      {link.name}
-                    </a>
-                  ))}
-                </div>
-              </div>
-
-              {/* Mobile CTA */}
-              <div className="space-y-4 pt-6 border-t border-zinc-900">
-                {!loading && user ? (
-                  <>
-                    <Link href="/dashboard" className="block w-full">
-                      <Button variant="outline" className="w-full text-sm font-semibold py-5">
-                        Dashboard
-                      </Button>
-                    </Link>
-                    <Link href="/dashboard" className="block w-full">
-                      <Button variant="default" className="w-full text-sm font-semibold py-5 flex items-center justify-center gap-2">
-                        Go to Console
-                        <ArrowRight className="h-4 w-4" />
-                      </Button>
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <Link href="/login" className="block w-full">
-                      <Button variant="outline" className="w-full text-sm font-semibold py-5">
-                        Sign In
-                      </Button>
-                    </Link>
-                    <Link href="/signup" className="block w-full">
-                      <Button variant="default" className="w-full text-sm font-semibold py-5 flex items-center justify-center gap-2">
-                        Get Started
-                        <ArrowRight className="h-4 w-4" />
-                      </Button>
-                    </Link>
-                  </>
-                )}
-              </div>
-
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+            <div className="space-y-3 pt-6 border-t border-[#E2DED3]">
+              {!loading && user ? (
+                <Link
+                  href="/dashboard"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center rounded-lg bg-[#B04320] hover:bg-[#9E3919] text-white text-sm font-semibold px-4"
+                >
+                  Open Dashboard
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center rounded-lg border border-[#14221E] bg-white text-[#14221E] hover:bg-[#EFECE4] text-sm font-semibold px-4"
+                  >
+                    Sign In
+                  </Link>
+                  <Link
+                    href="/signup"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center rounded-lg bg-[#B04320] hover:bg-[#9E3919] text-white text-sm font-semibold px-4"
+                  >
+                    Create Free Workspace
+                  </Link>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }

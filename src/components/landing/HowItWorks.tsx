@@ -1,123 +1,80 @@
 'use client'
 
 import * as React from 'react'
-import { Badge } from '@/components/ui/badge'
-import { Sparkles, Terminal, Cpu, CheckSquare } from 'lucide-react'
 import { motion } from 'framer-motion'
 
+const WORKFLOW_STAGES = [
+  {
+    code: 'Step A',
+    title: 'Capture inbound leads from forms, CSVs, or code',
+    detail:
+      'Add prospects manually in the dashboard, upload spreadsheets with interactive column mapping, or post directly to /api/public/leads using a workspace API key.',
+  },
+  {
+    code: 'Step B',
+    title: 'Trigger follow-ups when records change',
+    detail:
+      'Attach rules to lead_created, contact_created, deal_stage_changed, task_completed, or task_overdue events to create tasks, alert teammates, post to Slack, or send EmailJS notices.',
+  },
+  {
+    code: 'Step C',
+    title: 'Inspect conversion and stage velocity in Analytics',
+    detail:
+      'Track total revenue from won deals, win rate, average deal size, and stage-by-stage open pipeline totals without exporting to another spreadsheet.',
+  },
+]
+
 export default function HowItWorks() {
-  const steps = [
-    {
-      number: '01',
-      icon: Terminal,
-      title: 'Integrate Your Sources',
-      description: 'Generate a secure token inside API Keys settings. Hook up your website forms or server scripts to stream leads to AXIMIND instantly.',
-    },
-    {
-      number: '02',
-      icon: Cpu,
-      title: 'AI Scores & Enriches',
-      description: 'Our backend models process incoming leads in real-time, validate profiles, assign quality scores, and automatically alert assigned sales reps.',
-    },
-    {
-      number: '03',
-      icon: CheckSquare,
-      title: 'Close Deals Smarter',
-      description: 'Use the interactive workspace dashboard. Generate AI summaries, complete scheduled follow-up tasks, and track pipeline metrics automatically.',
-    },
-  ]
-
-  const containerVariants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: 0.2,
-      },
-    },
-  } as const
-
-  const stepVariants = {
-    hidden: { opacity: 0, y: 35 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { type: 'spring', stiffness: 60, damping: 13 },
-    },
-  } as const
-
   return (
-    <section id="how-it-works" className="py-20 lg:py-28 bg-zinc-950 relative overflow-hidden">
-      {/* Background glow */}
-      <div className="absolute right-0 top-1/4 w-[400px] h-[400px] bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
+    <section id="workflow" className="py-16 sm:py-20 lg:py-24 bg-[#F7F6F2] border-b border-[#E2DED3]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+        {/* Top Asymmetric Split: Heading + Wide Studio Photography */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-end">
+          <div className="lg:col-span-5 space-y-3">
+            <p className="text-sm font-semibold text-[#9E3919]">Operational Flow</p>
+            <h2 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl font-medium text-[#14221E] leading-[1.15] tracking-tight">
+              From first lead capture to closed deal review.
+            </h2>
+            <p className="text-base text-[#33453F] leading-relaxed">
+              Every automation rule logs its execution status and result inside the Automations view so your team can audit what ran and why.
+            </p>
+          </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
-        {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-20">
           <motion.div
-            initial={{ opacity: 0, y: 15 }}
+            initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 0.5 }}
-            className="flex justify-center mb-4"
+            viewport={{ once: true, margin: '-80px' }}
+            transition={{ duration: 0.45 }}
+            className="lg:col-span-7"
           >
-            <Badge variant="indigo" className="py-1 px-4 gap-1.5 text-xs font-semibold tracking-wider">
-              <Sparkles className="h-3.5 w-3.5 text-indigo-400 animate-pulse" />
-              HOW IT WORKS
-            </Badge>
+            <div className="rounded-2xl overflow-hidden border border-[#E2DED3] bg-white">
+              <div className="aspect-[16/9] w-full overflow-hidden bg-[#EFECE4]">
+                <img
+                  src="/images/workflow-review.jpg"
+                  alt="Two hands reviewing a drawn sales timeline in an open notebook next to a tablet on a walnut table"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
           </motion.div>
-
-          <motion.h2
-            initial={{ opacity: 0, y: 15 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 0.5, delay: 0.1 }}
-            className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-tight"
-          >
-            From Lead to Deal in 3 Simple Steps
-          </motion.h2>
         </div>
 
-        {/* Steps Grid */}
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-100px" }}
-          className="relative grid grid-cols-1 lg:grid-cols-3 gap-12 lg:gap-16"
-        >
-          {/* Connector Line (Desktop only) */}
-          <div className="hidden lg:block absolute top-[68px] left-[15%] right-[15%] h-0.5 bg-gradient-to-r from-indigo-500/10 via-indigo-500/30 to-violet-500/10 z-0" />
-
-          {steps.map((step, idx) => (
-            <motion.div
-              key={idx}
-              variants={stepVariants}
-              className="relative flex flex-col items-center text-center z-10 group"
-            >
-              {/* Step circle container */}
-              <div className="relative flex items-center justify-center h-24 w-24 rounded-full border border-zinc-800 bg-zinc-950 group-hover:border-indigo-500 group-hover:shadow-lg group-hover:shadow-indigo-500/10 transition-all duration-300">
-                
-                {/* Number index indicator */}
-                <span className="absolute -top-1 -right-1 text-xs font-bold font-mono py-0.5 px-2 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 rounded-full">
-                  {step.number}
-                </span>
-
-                {/* Step icon */}
-                <step.icon className="h-8 w-8 text-zinc-400 group-hover:text-indigo-400 transition-colors duration-300" />
-              </div>
-
-              {/* Title & Description */}
-              <h3 className="mt-6 text-xl font-bold text-white group-hover:text-indigo-350 transition-colors duration-200">
-                {step.title}
-              </h3>
-              <p className="mt-3 text-sm text-zinc-400 leading-relaxed max-w-sm">
-                {step.description}
+        {/* Horizontal 3-Column Editorial Ledger */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pt-4">
+          {WORKFLOW_STAGES.map((stage) => (
+            <div key={stage.code} className="border-t-2 border-[#14221E] pt-5 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#9E3919]">
+                {stage.code}
               </p>
-            </motion.div>
+              <h3 className="text-lg font-bold text-[#14221E] leading-snug">
+                {stage.title}
+              </h3>
+              <p className="text-sm text-[#33453F] leading-relaxed">
+                {stage.detail}
+              </p>
+            </div>
           ))}
-        </motion.div>
-
+        </div>
       </div>
     </section>
   )

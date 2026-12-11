@@ -10,6 +10,7 @@ import remarkGfm from 'remark-gfm'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import { streamChat } from '@/lib/ai/stream'
+import { useVoiceChat } from '@/hooks/useVoiceChat'
 
 interface Conversation {
   id: string; title: string; created_at: string; updated_at: string
@@ -38,21 +39,17 @@ const SUGGESTIONS = [
 
 export default function AIAssistantPage() {
   const [conversations, setConversations] = React.useState<Conversation[]>([])
-  const [selectedId, setSelectedId]       = React.useState<string | null>(null)
-  const [messages, setMessages]           = React.useState<Message[]>([WELCOME_MESSAGE])
-  const [input, setInput]                 = React.useState('')
-  const [isListLoading, setIsListLoading]       = React.useState(true)
+  const [selectedId, setSelectedId] = React.useState<string | null>(null)
+  const [messages, setMessages] = React.useState<Message[]>([WELCOME_MESSAGE])
+  const [input, setInput] = React.useState('')
+  const [isListLoading, setIsListLoading] = React.useState(true)
   const [isMessagesLoading, setIsMessagesLoading] = React.useState(false)
-  const [isResponding, setIsResponding]           = React.useState(false)
-  const [user, setUser]                   = React.useState<any>(null)
-  const [toast, setToast]                 = React.useState<Toast | null>(null)
+  const [isResponding, setIsResponding] = React.useState(false)
+  const [user, setUser] = React.useState<any>(null)
+  const [toast, setToast] = React.useState<Toast | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = React.useState<string | null>(null)
-  const [isDeleting, setIsDeleting]       = React.useState(false)
+  const [isDeleting, setIsDeleting] = React.useState(false)
   const [isSidebarOpen, setIsSidebarOpen] = React.useState(false)
-
-  const [isListening, setIsListening] = React.useState(false)
-  const [voiceEnabled, setVoiceEnabled] = React.useState(true)
-  const [recognition, setRecognition]   = React.useState<any>(null)
 
   const [pendingConfirmation, setPendingConfirmation] = React.useState<{
     toolCallId: string; toolName: string; toolArgs: any
@@ -61,9 +58,36 @@ export default function AIAssistantPage() {
   } | null>(null)
 
   const messagesEndRef = React.useRef<HTMLDivElement>(null)
-  const textareaRef    = React.useRef<HTMLTextAreaElement>(null)
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null)
+  const handleSendRef = React.useRef<(messageText?: string) => void>(() => { })
+
+  const {
+    isListening,
+    isTranscribing,
+    voiceEnabled,
+    setVoiceEnabled,
+    toggleListening,
+    speakResponse,
+    stopSpeaking,
+    unlockVoice,
+  } = useVoiceChat({
+    onTranscript: (transcript) => {
+      setInput(transcript)
+      handleSendRef.current(transcript)
+    },
+    onError: (message) => {
+      setToast({ type: 'error', message })
+    },
+  })
 
   const scrollToBottom = () => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }
+
+  React.useEffect(() => {
+    const supabase = createClient()
+    supabase.auth.getUser().then(({ data }) => {
+      if (data?.user) setUser(data.user)
+    })
+  }, [])
 
   React.useEffect(() => {
     if (toast) { const t = setTimeout(() => setToast(null), 4000); return () => clearTimeout(t) }
@@ -74,67 +98,11 @@ export default function AIAssistantPage() {
     if (textarea) { textarea.style.height = 'auto'; textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px` }
   }, [input])
 
-  React.useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-      if (SR) {
-        const r = new SR(); r.continuous = false; r.interimResults = false; r.lang = 'en-US'
-        setRecognition(r)
-      }
-    }
-  }, [])
-
-  React.useEffect(() => {
-    return () => {
-      if (recognition) recognition.abort()
-      if (window.speechSynthesis) window.speechSynthesis.cancel()
-    }
-  }, [recognition])
-
-  React.useEffect(() => {
-    if (window.speechSynthesis && (input.length > 0 || isResponding)) window.speechSynthesis.cancel()
-  }, [input, isResponding])
-
-  React.useEffect(() => {
-    let h: (() => void) | null = null
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.getVoices()
-      h = () => window.speechSynthesis.getVoices()
-      window.speechSynthesis.addEventListener('voiceschanged', h)
-    }
-    return () => { if (typeof window !== 'undefined' && window.speechSynthesis && h) window.speechSynthesis.removeEventListener('voiceschanged', h) }
-  }, [])
-
-  const speakResponse = React.useCallback((text: string) => {
-    if (!voiceEnabled) return
-    if (window.speechSynthesis.speaking) window.speechSynthesis.cancel()
-    let cleanText = text
-      .replace(/\*/g, '').replace(/_/g, '').replace(/\[(.*?)\]\((.*?)\)/g, '$1')
-      .replace(/`(.*?)`/g, '$1').replace(/\n/g, ' ').replace(/#{1,6}\s/g, '')
-      .replace(/\s+/g, ' ').replace(/[^\w\s\.,!?]/g, '').trim().slice(0, 300)
-    if (cleanText.length < 3) return
-    setTimeout(() => {
-      const u = new SpeechSynthesisUtterance(cleanText); u.rate = 0.9; u.pitch = 1.0; u.lang = 'en-US'
-      const voices = window.speechSynthesis.getVoices()
-      const v = voices.find(v => v.lang === 'en-US' && v.name.includes('Google')) || voices.find(v => v.lang === 'en-US')
-      if (v) u.voice = v
-      u.onerror = (e: any) => { if (e.error === 'interrupted' || e.error === 'canceled') return; console.error('Speech error:', e.error) }
-      window.speechSynthesis.speak(u)
-    }, 50)
-  }, [voiceEnabled])
-
-  const startListening = React.useCallback(() => {
-    if (!recognition) { alert('Speech recognition not supported. Try Chrome or Edge.'); return }
-    setIsListening(true)
-    recognition.onresult = (e: any) => { const t = e.results[0][0].transcript; setInput(t); setIsListening(false); setTimeout(() => handleSend(t), 100) }
-    recognition.onerror = (e: any) => { console.error('Speech error:', e.error); setIsListening(false); if (e.error === 'not-allowed') alert('Allow microphone access.') }
-    recognition.onend = () => setIsListening(false)
-    recognition.start()
-  }, [recognition])
-
   const handleSend = React.useCallback(async (messageText?: string) => {
     const textToSend = (messageText || input).trim()
     if (!textToSend || isResponding) return
+    unlockVoice()
+    stopSpeaking()
     const userMsg: Message = { id: `user-${Date.now()}`, role: 'user', content: textToSend, created_at: new Date().toISOString() }
     setMessages(prev => [...prev, userMsg]); setInput(''); setIsResponding(true); setPendingConfirmation(null)
     try {
@@ -146,7 +114,7 @@ export default function AIAssistantPage() {
         const newConv = await convRes.json(); activeConversationId = newConv.id; setSelectedId(newConv.id)
       }
       const history = messages.filter(m => m.role !== 'system_error' && m.id !== 'welcome').map(m => ({ role: m.role, content: m.content }))
-      
+
       const assistantId = `assistant-${Date.now()}`
       const assistantMsg: Message = { id: assistantId, role: 'assistant', content: '', created_at: new Date().toISOString() }
       setMessages(prev => [...prev, assistantMsg])
@@ -167,6 +135,7 @@ export default function AIAssistantPage() {
           setMessages(prev => prev.filter(m => m.id !== assistantId))
           const confirmMsg: Message = { id: `confirm-${Date.now()}`, role: 'assistant', content: data.message, created_at: new Date().toISOString() }
           setMessages(prev => [...prev, confirmMsg])
+          speakResponse(data.message)
           setPendingConfirmation({
             toolCallId: data.toolCallId, toolName: data.toolName, toolArgs: data.toolArgs,
             userMessage: textToSend, historySnapshot: history, conversationId: activeConversationId,
@@ -177,10 +146,16 @@ export default function AIAssistantPage() {
       console.error('Send error:', err?.message || 'Unknown error')
       setMessages(prev => [...prev, { id: `err-${Date.now()}`, role: 'system_error', content: err.message || 'An error occurred. Please try again.', created_at: new Date().toISOString() }])
     } finally { setIsResponding(false) }
-  }, [input, isResponding, selectedId, messages, speakResponse])
+  }, [input, isResponding, selectedId, messages, speakResponse, stopSpeaking, unlockVoice])
+
+  React.useEffect(() => {
+    handleSendRef.current = handleSend
+  }, [handleSend])
 
   const sendConfirmed = React.useCallback(async () => {
     if (!pendingConfirmation) return
+    unlockVoice()
+    stopSpeaking()
     setIsResponding(true); setPendingConfirmation(null)
     const confirmUserMsg: Message = { id: `user-${Date.now()}`, role: 'user', content: 'Yes, confirm.', created_at: new Date().toISOString() }
     setMessages(prev => [...prev, confirmUserMsg])
@@ -202,13 +177,13 @@ export default function AIAssistantPage() {
           speakResponse(fullText || 'Done!')
         },
         (error) => {
-          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: 'Something went wrong. Please try again.', role: 'system_error' } : m))
+          setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: error.message || 'Something went wrong. Please try again.', role: 'system_error' } : m))
         }
       )
     } catch (err: any) {
-      setMessages(prev => [...prev, { id: `err-${Date.now()}`, role: 'system_error', content: 'Something went wrong. Please try again.', created_at: new Date().toISOString() }])
+      setMessages(prev => [...prev, { id: `err-${Date.now()}`, role: 'system_error', content: err?.message || 'Something went wrong. Please try again.', created_at: new Date().toISOString() }])
     } finally { setIsResponding(false) }
-  }, [pendingConfirmation, speakResponse])
+  }, [pendingConfirmation, speakResponse, stopSpeaking, unlockVoice])
 
   const sendCancelled = React.useCallback(() => {
     setPendingConfirmation(null)
@@ -558,24 +533,29 @@ export default function AIAssistantPage() {
               <textarea
                 ref={textareaRef}
                 value={input}
-                onChange={e => setInput(e.target.value.slice(0, 2000))}
+                onChange={e => {
+                  const val = e.target.value.slice(0, 2000)
+                  if (val.length > 0) stopSpeaking()
+                  setInput(val)
+                }}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask AXIMIND anything..."
+                placeholder={isTranscribing ? 'Transcribing voice...' : 'Ask AXIMIND anything...'}
                 className="flex-1 bg-transparent px-4 py-3.5 text-sm text-white placeholder:text-white/25 focus:outline-none resize-none max-h-32 min-h-[52px]"
-                disabled={isResponding || isMessagesLoading}
+                disabled={isResponding || isMessagesLoading || isTranscribing}
                 rows={1}
               />
               <div className="flex items-center gap-1.5 m-1.5 shrink-0">
                 <button
-                  onClick={startListening}
-                  className="h-9 w-9 rounded-xl flex items-center justify-center transition-all cursor-pointer"
+                  onClick={toggleListening}
+                  disabled={isResponding || isMessagesLoading || isTranscribing}
+                  className="h-9 w-9 rounded-xl flex items-center justify-center transition-all cursor-pointer disabled:opacity-50"
                   style={isListening
                     ? { background: '#ef4444', color: '#fff' }
                     : { background: 'rgba(99,102,241,0.15)', color: '#818cf8' }
                   }
-                  title="Voice Input"
+                  title={isListening ? 'Stop Listening' : 'Voice Input'}
                 >
-                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  {isTranscribing ? <Loader2 className="h-4 w-4 animate-spin" /> : isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                 </button>
                 <button
                   onClick={() => setVoiceEnabled(!voiceEnabled)}

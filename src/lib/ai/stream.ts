@@ -9,74 +9,73 @@ export async function streamChat(
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    
+      body: JSON.stringify(body),
+    })
+
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.error || 'Request failed');
+      const errData = await res.json().catch(() => ({}))
+      throw new Error(errData.error || `Request failed (${res.status})`)
     }
 
-    const reader = res.body?.getReader();
-    const decoder = new TextDecoder();
-    let fullText = '';
+    const reader = res.body?.getReader()
+    const decoder = new TextDecoder()
+    let fullText = ''
 
-    if (!reader) throw new Error('No readable stream');
+    if (!reader) throw new Error('No readable stream')
 
-    let buffer = '';
+    let buffer = ''
+
+    const handleEvent = (line: string): 'continue' | 'return' => {
+      if (!line.startsWith('data: ')) return 'continue'
+      const dataStr = line.slice(6).trim()
+      if (!dataStr || dataStr === '[DONE]') return 'continue'
+
+      let data: any
+      try {
+        data = JSON.parse(dataStr)
+      } catch {
+        console.warn('Failed to parse SSE line', line)
+        return 'continue'
+      }
+
+      if (data.error) {
+        throw new Error(data.error)
+      }
+      if (data.type === 'confirmation_required') {
+        if (onConfirmation) onConfirmation(data)
+        return 'return'
+      }
+      if (data.content) {
+        fullText += data.content
+        onChunk(data.content)
+      }
+      return 'continue'
+    }
 
     while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      const { done, value } = await reader.read()
+      if (done) break
 
-      buffer += decoder.decode(value, { stream: true });
-      
-      const lines = buffer.split('\n\n');
-      buffer = lines.pop() || '';
+      buffer += decoder.decode(value, { stream: true })
 
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const dataStr = line.slice(6);
-          if (dataStr === '[DONE]') continue;
-          
-          try {
-            const data = JSON.parse(dataStr);
-            if (data.done) {
-              // Completion handled after loop
-            } else if (data.type === 'confirmation_required') {
-              if (onConfirmation) onConfirmation(data);
-              return;
-            } else if (data.content) {
-              fullText += data.content;
-              onChunk(data.content);
-            } else if (data.error) {
-              throw new Error(data.error);
-            }
-          } catch (e) {
-            console.warn('Failed to parse SSE line', line);
-          }
-        }
-      }
-    }
-    
-    // Process any remaining buffer if it looks like a complete event
-    if (buffer.startsWith('data: ')) {
-      const dataStr = buffer.slice(6);
-      if (dataStr !== '[DONE]') {
-        try {
-          const data = JSON.parse(dataStr);
-          if (data.content) {
-            fullText += data.content;
-            onChunk(data.content);
-          }
-        } catch (e) {
-          // Ignore partial final event
+      const events = buffer.split('\n\n')
+      buffer = events.pop() || ''
+
+      for (const event of events) {
+        for (const line of event.split('\n')) {
+          if (handleEvent(line.trim()) === 'return') return
         }
       }
     }
 
-    onComplete(fullText);
+    if (buffer.trim()) {
+      for (const line of buffer.split('\n')) {
+        if (handleEvent(line.trim()) === 'return') return
+      }
+    }
+
+    onComplete(fullText)
   } catch (err: any) {
-    onError(err);
+    onError(err instanceof Error ? err : new Error(err?.message || 'Request failed'))
   }
 }

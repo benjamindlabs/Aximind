@@ -24,9 +24,13 @@ export default function ApiKeysPage() {
   const [showNewKey, setShowNewKey] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [origin, setOrigin] = useState('https://your-domain.com')
 
-  // Load API keys on mount
+  // Load API keys on mount and capture current origin for connection snippets
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setOrigin(window.location.origin)
+    }
     fetchKeys()
   }, [])
 
@@ -342,25 +346,40 @@ export default function ApiKeysPage() {
       </div>
 
       {/* Usage Instructions */}
-      <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-        <h3 className="text-sm font-medium text-blue-800 dark:text-blue-300 mb-2">
-          💡 How to use your API key
-        </h3>
-        <p className="text-sm text-blue-700 dark:text-blue-400 mb-2">
-          Include your API key in the <code className="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/50 rounded font-mono text-xs">Authorization</code> header of your requests:
+      <div className="mt-6 p-5 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-xl space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-200">
+            How to connect external apps
+          </h3>
+          <button
+            type="button"
+            onClick={() =>
+              copyToClipboard(
+                `curl -X POST ${origin}/api/public/leads \\\n  -H "Authorization: Bearer ${newKeyValue || 'YOUR_API_KEY'}" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "email": "contact@company.com",\n    "name": "Contact Name",\n    "company": "Company Name",\n    "source": "website_form"\n  }'`
+              )
+            }
+            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium transition-colors cursor-pointer"
+          >
+            Copy cURL Request
+          </button>
+        </div>
+        <p className="text-sm text-blue-800 dark:text-blue-300">
+          Send a <code className="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/50 rounded font-mono text-xs">POST</code> request to{' '}
+          <code className="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/50 rounded font-mono text-xs">{origin}/api/public/leads</code>{' '}
+          with your key in the <code className="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/50 rounded font-mono text-xs">Authorization</code> or{' '}
+          <code className="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/50 rounded font-mono text-xs">x-api-key</code> header:
         </p>
-        <code className="block mt-2 px-3 py-2 bg-blue-100 dark:bg-blue-900/30 rounded font-mono text-sm text-blue-800 dark:text-blue-300 overflow-x-auto">
-          Authorization: Bearer YOUR_API_KEY
-        </code>
-        <p className="mt-2 text-sm text-blue-700 dark:text-blue-400">
-          Or use the <code className="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/50 rounded font-mono text-xs">x-api-key</code> header:
-        </p>
-        <code className="block mt-1 px-3 py-2 bg-blue-100 dark:bg-blue-900/30 rounded font-mono text-sm text-blue-800 dark:text-blue-300 overflow-x-auto">
-          x-api-key: YOUR_API_KEY
-        </code>
-        <p className="mt-3 text-sm text-blue-700 dark:text-blue-400">
-          🔗 Endpoint: <code className="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/50 rounded font-mono text-xs">POST /api/public/leads</code>
-        </p>
+        <pre className="p-3.5 bg-zinc-950 text-zinc-100 rounded-lg border border-blue-200/40 dark:border-blue-900/60 font-mono text-xs leading-relaxed overflow-x-auto">
+          <code>{`curl -X POST ${origin}/api/public/leads \\
+  -H "Authorization: Bearer ${newKeyValue || 'YOUR_API_KEY'}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "email": "contact@company.com",
+    "name": "Contact Name",
+    "company": "Company Name",
+    "source": "website_form"
+  }'`}</code>
+        </pre>
       </div>
     </div>
   )
